@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Lost &amp; Found Detective{% endblock %}
+
+{% block content %}
+<section class="hero-card" aria-labelledby="hero-heading">
+  <div class="hero-copy">
+    <h1 id="hero-heading">Autonomous Lost &amp; Found Recovery</h1>
+    <p>
+      Report a lost or found item with a photo and description. Five specialized AI agents extract
+      attributes, safeguard hidden ownership clues, match candidates across vision, embeddings, time,
+      and location, verify claimants, and coordinate pickup.
+    </p>
+    <div class="hero-actions">
+      <a href="/report/lost" class="btn btn-primary">Report Lost Item</a>
+      <a href="/report/found" class="btn btn-secondary">Report Found Item</a>
+      <form action="/demo/seed" method="post" class="inline-form">
+        <button type="submit" class="btn btn-outline">Seed Demo Data</button>
+      </form>
+    </div>
+  </div>
+  <div class="pipeline-card" aria-label="Multi-agent pipeline overview">
+    <h2>Multi-Agent Pipeline</h2>
+    <ol class="pipeline-list">
+      <li><strong>1. Intake Agent:</strong> Vision attributes + private hidden details</li>
+      <li><strong>2. Matching Agent:</strong> Pre-filter + 4-signal confidence (threshold &gt; 60)</li>
+      <li><strong>3. Verification Agent:</strong> 3 non-spoiling questions + attempt limit</li>
+      <li><strong>4. Notification Agent:</strong> In-app alerts + pluggable email</li>
+      <li><strong>5. Recovery Coordinator:</strong> Pickup slot + dual report closure</li>
+    </ol>
+  </div>
+</section>
+
+<section aria-labelledby="stats-heading" class="section-block">
+  <h2 id="stats-heading" class="section-title">Live Platform Metrics</h2>
+  <div class="stats-grid">
+    <article class="stat-card">
+      <span class="stat-label">Open Lost Reports</span>
+      <strong class="stat-value">{{ stats.open_lost }}</strong>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Open Found Reports</span>
+      <strong class="stat-value">{{ stats.open_found }}</strong>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Candidate Matches</span>
+      <strong class="stat-value">{{ stats.total_matches }}</strong>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Verified &amp; Recovered</span>
+      <strong class="stat-value">{{ stats.recovered_count }}</strong>
+    </article>
+  </div>
+</section>
+
+<div class="dashboard-split">
+  <section aria-labelledby="recent-matches-heading" class="panel">
+    <div class="panel-header">
+      <h2 id="recent-matches-heading">Top Candidate Matches</h2>
+      <a href="/matches" class="text-link">View all matches</a>
+    </div>
+    {% if recent_matches %}
+      <ul class="compact-list">
+        {% for m in recent_matches %}
+          <li class="compact-item">
+            <div>
+              <strong>{{ m.lost_item.title }}</strong>
+              <span class="muted">vs</span>
+              <strong>{{ m.found_item.title }}</strong>
+              <p class="small-note">{{ m.explanation }}</p>
+            </div>
+            <div class="compact-actions">
+              <span class="score-pill">{{ m.confidence_score | round(0) | int }}%</span>
+              <span class="status-badge status-{{ m.status.value }}">{{ m.status.value.replace('_', ' ') }}</span>
+              <a href="/matches/{{ m.id }}/verify" class="btn btn-sm btn-primary">
+                {% if m.verification_passed %}Recovery{% else %}Verify{% endif %}
+              </a>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="empty-state">No matches yet. Submit reports or click <strong>Seed Demo Data</strong> above to test the full pipeline.</p>
+    {% endif %}
+  </section>
+
+  <section aria-labelledby="recent-logs-heading" class="panel">
+    <div class="panel-header">
+      <h2 id="recent-logs-heading">Autonomous Agent Activity</h2>
+      <a href="/agent-log" class="text-link">Full activity log</a>
+    </div>
+    {% if recent_logs %}
+      <ul class="log-feed">
+        {% for log in recent_logs %}
+          <li class="log-entry">
+            <div class="log-meta">
+              <span class="agent-badge">{{ log.agent.value }}</span>
+              <span class="mode-badge mode-{{ log.mode }}">{{ log.mode }}</span>
+            </div>
+            <p class="log-summary">{{ log.summary }}</p>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="empty-state">Agent actions will appear here as soon as items are reported.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

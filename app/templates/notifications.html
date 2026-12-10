@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Notifications — Lost &amp; Found Detective{% endblock %}
+
+{% block content %}
+<section aria-labelledby="notifications-heading">
+  <div class="page-header">
+    <div>
+      <h1 id="notifications-heading">Notifications Center</h1>
+      <p class="lead">Real-time in-app alerts dispatched to both owners and finders alongside pluggable email delivery.</p>
+    </div>
+  </div>
+
+  <form method="get" action="/notifications" class="filter-bar" aria-label="Filter notifications">
+    <div class="filter-field">
+      <label for="notif-email">Recipient Email</label>
+      <input
+        id="notif-email"
+        name="email"
+        type="text"
+        list="notif-emails"
+        placeholder="All recipients"
+        value="{{ selected_email }}"
+      />
+      <datalist id="notif-emails">
+        {% for em in known_emails %}
+          <option value="{{ em }}"></option>
+        {% endfor %}
+      </datalist>
+    </div>
+    <div class="filter-actions">
+      <button type="submit" class="btn btn-primary">Filter</button>
+      <a href="/notifications" class="btn btn-outline">Reset</a>
+    </div>
+  </form>
+
+  {% if notifications %}
+    <ul class="stack-list">
+      {% for n in notifications %}
+        <li class="notif-card {% if not n.is_read %}is-unread{% endif %}">
+          <div class="notif-main">
+            <div class="notif-meta">
+              <span class="type-badge">{{ n.recipient_role | upper }}</span>
+              <span class="small-note">{{ n.recipient_email }}</span>
+              {% if n.email_dispatched %}
+                <span class="mode-badge mode-system">Email Dispatched</span>
+              {% endif %}
+              {% if not n.is_read %}
+                <span class="status-badge status-matched">Unread</span>
+              {% endif %}
+            </div>
+            <h2>{{ n.title }}</h2>
+            <p>{{ n.message }}</p>
+            <small class="small-note">{{ n.created_at.strftime('%Y-%m-%d %H:%M:%S UTC') }}</small>
+          </div>
+          <div class="notif-actions">
+            {% if not n.is_read %}
+              <form action="/notifications/{{ n.id }}/read" method="post">
+                <input type="hidden" name="email" value="{{ selected_email }}" />
+                <button type="submit" class="btn btn-sm btn-outline">Mark Read</button>
+              </form>
+            {% endif %}
+            {% if n.match_id %}
+              <a href="/matches/{{ n.match_id }}/verify" class="btn btn-sm btn-primary">Open Match</a>
+            {% endif %}
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="panel">
+      <p class="empty-state">No notifications yet.</p>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

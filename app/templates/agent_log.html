@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Agent Activity Log — Lost &amp; Found Detective{% endblock %}
+
+{% block content %}
+<section aria-labelledby="log-heading">
+  <div class="page-header">
+    <div>
+      <h1 id="log-heading">Autonomous Agent Activity Log</h1>
+      <p class="lead">Transparent audit trail of every autonomous decision made by the Orchestrator and its five specialized agents.</p>
+    </div>
+    <a href="/agent-log" class="btn btn-outline">Refresh Log</a>
+  </div>
+
+  {% if logs %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th scope="col">Timestamp (UTC)</th>
+            <th scope="col">Agent</th>
+            <th scope="col">Action</th>
+            <th scope="col">Mode</th>
+            <th scope="col">Summary</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for entry in logs %}
+            <tr>
+              <td class="nowrap">{{ entry.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+              <td><span class="agent-badge">{{ entry.agent.value }}</span></td>
+              <td><code>{{ entry.action }}</code></td>
+              <td><span class="mode-badge mode-{{ entry.mode }}">{{ entry.mode }}</span></td>
+              <td>{{ entry.summary }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="panel">
+      <p class="empty-state">No agent activity recorded yet. Seed demo data or submit a report to inspect the pipeline.</p>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

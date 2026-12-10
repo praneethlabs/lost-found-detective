@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Verify Ownership — Lost &amp; Found Detective{% endblock %}
+
+{% block content %}
+<section aria-labelledby="verify-heading">
+  <div class="page-header">
+    <div>
+      <h1 id="verify-heading">Ownership Verification &amp; Recovery</h1>
+      <p class="lead">
+        Match: <strong>{{ match.lost_item.title }}</strong> &harr; <strong>{{ match.found_item.title }}</strong>
+        ({{ match.confidence_score | round(1) }}% confidence)
+      </p>
+    </div>
+    <a href="/matches" class="btn btn-outline">Back to Matches</a>
+  </div>
+
+  <ol class="lifecycle-stepper" aria-label="Recovery lifecycle status">
+    {% set states = ['reported', 'matched', 'verifying', 'verified', 'handed_over', 'closed'] %}
+    {% for st in states %}
+      <li class="step-item {% if match.status.value == st %}is-current{% endif %}">
+        {{ st.replace('_', ' ') | title }}
+      </li>
+    {% endfor %}
+  </ol>
+
+  {% if not verification.passed %}
+    <section class="panel" aria-labelledby="quiz-heading">
+      <div class="panel-header">
+        <h2 id="quiz-heading">3-Question Ownership Challenge</h2>
+        <span class="pill {% if verification.locked %}pill-danger{% else %}pill-neutral{% endif %}">
+          Attempts remaining: {{ verification.attempts_remaining }} / {{ verification.max_attempts }}
+        </span>
+      </div>
+
+      <p class="field-help">
+        Questions are generated from private hidden details captured by the Intake Agent without revealing the answers.
+      </p>
+
+      {% if verification.last_feedback %}
+        <div class="alert alert-warning" role="status">
+          <strong>Previous Attempt ({{ (verification.last_score or 0) | round(0) | int }}%):</strong> {{ verification.last_feedback }}
+        </div>
+      {% endif %}
+
+      {% if verification.locked %}
+        <div class="alert alert-danger" role="alert">
+          Verification has been locked after {{ verification.max_attempts }} unsuccessful attempts to prevent guessing.
+        </div>
+      {% else %}
+        <form action="/matches/{{ match.id }}/verify" method="post" class="styled-form">
+          <div class="form-field">
+            <label for="claimant_email">Claimant Email (optional)</label>
+            <input
+              id="claimant_email"
+              name="claimant_email"
+              type="email"
+              value="{{ match.lost_item.reporter_email }}"
+            />
+          </div>
+
+          {% for q in verification.questions %}
+            <div class="form-field">
+              <label for="answer_{{ loop.index }}">Question {{ loop.index }}: {{ q.prompt }}</label>
+              <input
+                id="answer_{{ loop.index }}"
+                name="answer_{{ loop.index }}"
+                type="text"
+                required
+                placeholder="Enter your answer..."
+              />
+            </div>
+          {% endfor %}
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Submit Verification Answers</button>
+          </div>
+        </form>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  {% if recovery %}
+    <section class="panel recovery-panel" aria-labelledby="recovery-heading">
+      <div class="panel-header">
+        <h2 id="recovery-heading">Recovery Coordinator Plan</h2>
+        <span class="status-badge status-{{ recovery.status.value }}">{{ recovery.status.value.replace('_', ' ') }}</span>
+      </div>
+
+      <dl class="attr-list recovery-details">
+        <div><dt>Proposed Pickup Point</dt><dd>{{ recovery.pickup_point }}</dd></div>
+        <div><dt>Proposed Time Slot</dt><dd>{{ recovery.pickup_slot }}</dd></div>
+        <div><dt>Handover Verification Code</dt><dd><code>{{ recovery.handover_code }}</code></dd></div>
+        <div><dt>Instructions</dt><dd>{{ recovery.instructions }}</dd></div>
+      </dl>
+
+      {% if recovery.status.value != 'closed' %}
+        <div class="form-actions">
+          {% if recovery.status.value == 'verified' %}
+            <form action="/matches/{{ match.id }}/recovery" method="post" class="inline-form">
+              <input type="hidden" name="action" value="handover" />
+              <button type="submit" class="btn btn-secondary">Confirm Item Handed Over</button>
+            </form>
+          {% endif %}
+          <form action="/matches/{{ match.id }}/recovery" method="post" class="inline-form">
+            <input type="hidden" name="action" value="close" />
+            <button type="submit" class="btn btn-primary">Close Both Reports</button>
+          </form>
+        </div>
+      {% else %}
+        <div class="alert alert-success" role="status">
+          Both the lost and found reports are closed. Recovery completed.
+        </div>
+      {% endif %}
+    </section>
+  {% endif %}
+</section>
+{% endblock %}

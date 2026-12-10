@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Matches — Lost &amp; Found Detective{% endblock %}
+
+{% block content %}
+<section aria-labelledby="matches-heading">
+  <div class="page-header">
+    <div>
+      <h1 id="matches-heading">Candidate Matches</h1>
+      <p class="lead">Matches scored above 60% by the Matching Agent using visual/attribute similarity, cached embeddings, chronological time proximity, and haversine/campus-zone proximity.</p>
+    </div>
+  </div>
+
+  {% if matches %}
+    <div class="stack-list">
+      {% for m in matches %}
+        <article class="match-card">
+          <div class="match-header">
+            <div class="match-title-group">
+              <span class="status-badge status-{{ m.status.value }}">{{ m.status.value.replace('_', ' ') }}</span>
+              <span class="mode-badge mode-{{ m.matching_mode }}">{{ m.matching_mode }}</span>
+              <h2>{{ m.lost_item.title }} &harr; {{ m.found_item.title }}</h2>
+            </div>
+            <div class="confidence-box" aria-label="Confidence score {{ m.confidence_score | round(1) }} percent">
+              <span class="confidence-num">{{ m.confidence_score | round(1) }}%</span>
+              <span class="confidence-label">Confidence</span>
+            </div>
+          </div>
+
+          <div class="confidence-bar" role="progressbar" aria-valuenow="{{ m.confidence_score | round(0) | int }}" aria-valuemin="0" aria-valuemax="100">
+            <div class="confidence-fill" style="width: {{ m.confidence_score | round(0) | int }}%;"></div>
+          </div>
+
+          <p class="match-explanation"><strong>Agent Explanation:</strong> {{ m.explanation }}</p>
+
+          <div class="breakdown-grid">
+            <div class="metric-box">
+              <span>Visual &amp; Attributes (35%)</span>
+              <strong>{{ m.breakdown.attribute_visual_score | round(0) | int }}%</strong>
+            </div>
+            <div class="metric-box">
+              <span>Description Embedding (30%)</span>
+              <strong>{{ m.breakdown.description_embedding_score | round(0) | int }}%</strong>
+            </div>
+            <div class="metric-box">
+              <span>Time Proximity (15%)</span>
+              <strong>{{ m.breakdown.time_proximity_score | round(0) | int }}%</strong>
+            </div>
+            <div class="metric-box">
+              <span>Location Proximity (20%)</span>
+              <strong>{{ m.breakdown.location_proximity_score | round(0) | int }}%</strong>
+            </div>
+          </div>
+
+          <div class="match-pair">
+            <div class="pair-col">
+              <h3>Lost Report</h3>
+              {% if m.lost_item.image_url %}
+                <img src="{{ m.lost_item.image_url }}" alt="Lost item photo: {{ m.lost_item.title }}" class="pair-thumb" />
+              {% endif %}
+              <p><strong>Owner:</strong> {{ m.lost_item.reporter_name }} ({{ m.lost_item.reporter_email }})</p>
+              <p><strong>Zone:</strong> {{ m.lost_item.campus_zone_label }}</p>
+              <p>{{ m.lost_item.description }}</p>
+            </div>
+            <div class="pair-col">
+              <h3>Found Submission</h3>
+              {% if m.found_item.image_url %}
+                <img src="{{ m.found_item.image_url }}" alt="Found item photo: {{ m.found_item.title }}" class="pair-thumb" />
+              {% endif %}
+              <p><strong>Finder:</strong> {{ m.found_item.reporter_name }} ({{ m.found_item.reporter_email }})</p>
+              <p><strong>Zone:</strong> {{ m.found_item.campus_zone_label }}</p>
+              <p>{{ m.found_item.description }}</p>
+            </div>
+          </div>
+
+          <div class="match-footer">
+            <span class="small-note">
+              Verification attempts: {{ m.verification_attempts_used }} / {{ m.verification_max_attempts }}
+              {% if m.verification_locked %}&middot; Locked{% endif %}
+            </span>
+            <a href="/matches/{{ m.id }}/verify" class="btn btn-primary">
+              {% if m.verification_passed %}
+                Manage Recovery &amp; Handover
+              {% else %}
+                Verify Ownership
+              {% endif %}
+            </a>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="panel">
+      <p class="empty-state">No candidate matches found yet. Report complementary lost/found items or click <strong>Seed Demo Data</strong> on the dashboard.</p>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}
