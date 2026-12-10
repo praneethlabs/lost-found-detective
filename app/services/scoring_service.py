@@ -3,6 +3,7 @@
 import hashlib
 import math
 import re
+from difflib import SequenceMatcher
 from typing import Dict, List, Optional, Set, Tuple
 
 from app.constants import COMPATIBLE_CATEGORIES, SCORE_WEIGHTS, STOPWORDS
@@ -10,12 +11,52 @@ from app.models.item import ExtractedAttributes, ItemInternal
 from app.models.match import ScoreBreakdown
 
 TOKEN_PATTERN = re.compile(r"[a-z0-9]+")
+JOINED_INITIALS_PATTERN = re.compile(r"\b(?:[a-zA-Z][.\-]){1,4}[a-zA-Z]\b")
+
+
+def _stem_token(tok: str) -> str:
+    """Lightweight suffix normalization for plural/tense tolerance during verification."""
+    if len(tok) <= 3:
+        return tok
+    for suffix in ("ings", "ing", "ed", "es", "s"):
+        if tok.endswith(suffix) and len(tok) - len(suffix) >= 3:
+            return tok[: -len(suffix)]
+    return tok
 
 
 def tokenize(text: str) -> List[str]:
     """Lowercase alphanumeric tokenization with stopword removal."""
     tokens = TOKEN_PATTERN.findall(text.lower())
     return [t for t in tokens if t not in STOPWORDS and len(t) > 1]
+
+
+def verification_tokens(text: str) -> Set[str]:
+    """Extract normalized tokens for verification grading, preserving dotted initials like 'M.L.' -> 'ml'."""
+    tokens: Set[str] = set()
+    for tok in tokenize(text):
+        tokens.add(tok)
+        tokens.add(_stem_token(tok))
+    for match in JOINED_INITIALS_PATTERN.findall(text):
+        compact = re.sub(r"[^a-z0-9]", "", match.lower())
+        if len(compact) >= 2:
+            tokens.add(compact)
+    return tokens
+
+
+def tokens_match(ans_tokens: Set[str], exp_tokens: Set[str]) -> int:
+    """Count expected tokens satisfied by claimant tokens via exact, stem, or fuzzy (>=0.78) match."""
+    if not ans_tokens or not exp_tokens:
+        return 0
+    matched = 0
+    for exp in exp_tokens:
+        if exp in ans_tokens:
+            matched += 1
+            continue
+        if len(exp) >= 4 and any(
+            len(ans) >= 4 and SequenceMatcher(None, ans, exp).ratio() >= 0.78 for ans in ans_tokens
+        ):
+            matched += 1
+    return matched
 
 
 def deterministic_fallback_embedding(text: str, dims: int = 96) -> List[float]:
@@ -31,7 +72,10 @@ def deterministic_fallback_embedding(text: str, dims: int = 96) -> List[float]:
         if len(tok) >= 3:
             for i in range(len(tok) - 2):
                 trigram = tok[i : i + 3]
-                t_idx = int(hashlib.blake2b(trigram.encode("utf-8"), digest_size=4).hexdigest(), 16) % dims
+                t_idx = (
+                    int(hashlib.blake2b(trigram.encode("utf-8"), digest_size=4).hexdigest(), 16)
+                    % dims
+                )
                 vec[t_idx] += 0.6
 
     norm = math.sqrt(sum(v * v for v in vec))
@@ -101,8 +145,12 @@ def rule_based_attribute_similarity(
             score += 10.0
             reasons.append(f"same material ({attrs_a.material})")
 
-    marks_a = " ".join(attrs_a.distinguishing_marks) + " " + (attrs_a.visible_text or "") + " " + title_a
-    marks_b = " ".join(attrs_b.distinguishing_marks) + " " + (attrs_b.visible_text or "") + " " + title_b
+    marks_a = (
+        " ".join(attrs_a.distinguishing_marks) + " " + (attrs_a.visible_text or "") + " " + title_a
+    )
+    marks_b = (
+        " ".join(attrs_b.distinguishing_marks) + " " + (attrs_b.visible_text or "") + " " + title_b
+    )
     overlap = _jaccard_tokens(marks_a, marks_b)
     score += min(24.0, overlap * 48.0)
     if overlap > 0.15:

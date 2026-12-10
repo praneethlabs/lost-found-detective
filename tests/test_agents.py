@@ -115,7 +115,9 @@ async def test_full_agent_pipeline_with_mocked_gemini_and_caching(tmp_path: Path
 async def test_prefilter_skips_ai_on_incompatible_category_or_invalid_time(tmp_path: Path) -> None:
     settings = Settings(local_upload_dir=str(tmp_path / "uploads"), match_threshold=60.0)
     fake_gemini = FakeGeminiClient()
-    container = build_container(settings=settings, gemini_override=fake_gemini, repo_override=InMemoryRepository())
+    container = build_container(
+        settings=settings, gemini_override=fake_gemini, repo_override=InMemoryRepository()
+    )
     orch = container.orchestrator
 
     now = datetime.now(timezone.utc)
@@ -163,7 +165,9 @@ async def test_graceful_degradation_when_gemini_fails(tmp_path: Path) -> None:
     settings = Settings(local_upload_dir=str(tmp_path / "uploads"), match_threshold=60.0)
     failing_gemini = FailingGeminiClient()
     repo = InMemoryRepository()
-    container = build_container(settings=settings, gemini_override=failing_gemini, repo_override=repo)
+    container = build_container(
+        settings=settings, gemini_override=failing_gemini, repo_override=repo
+    )
     orch = container.orchestrator
 
     now = datetime.now(timezone.utc)
@@ -197,7 +201,9 @@ async def test_graceful_degradation_when_gemini_fails(tmp_path: Path) -> None:
     # Verification fallback grading + lockout after 3 wrong attempts
     match_id = matches[0].id  # type: ignore[index]
     for _ in range(3):
-        out = await orch.verify_match(match_id, VerificationSubmit(answers=["wrong", "none", "unknown"]))
+        out = await orch.verify_match(
+            match_id, VerificationSubmit(answers=["wrong", "none", "unknown"])
+        )
     assert out["result"].locked is True  # type: ignore[union-attr]
     assert out["result"].attempts_remaining == 0  # type: ignore[union-attr]
 
@@ -227,3 +233,60 @@ async def test_intake_never_invents_hidden_details_from_image_analysis(tmp_path:
     item = res["item"]
     assert fake_gemini.calls["intake"] == 1
     assert await repo.get_private_clues(item.id) == []  # type: ignore[union-attr]
+
+
+@pytest.mark.asyncio
+async def test_real_owner_passes_with_stems_initials_swapped_order_and_impostor_fails(
+    tmp_path: Path,
+) -> None:
+    settings = Settings(local_upload_dir=str(tmp_path / "uploads"), match_threshold=60.0)
+    repo = InMemoryRepository()
+    container = build_container(settings=settings, repo_override=repo)
+    orch = container.orchestrator
+
+    now = datetime.now(timezone.utc)
+    # Use brand alias ("iPhone" vs "Apple") to verify real-time brand normalization
+    await orch.submit_report(
+        ItemCreate(
+            item_type=ItemType.LOST,
+            title="iPhone 15 Pro",
+            description="Lost silver Apple iPhone 15 Pro near Main Library.",
+            campus_zone="main_library",
+            event_time=now - timedelta(hours=3),
+            reporter_name="Maya",
+            reporter_email="maya@campus.edu",
+        )
+    )
+    found = await orch.submit_report(
+        ItemCreate(
+            item_type=ItemType.FOUND,
+            title="Silver Apple Smartphone",
+            description="Found silver Apple phone near Main Library study tables.",
+            private_verification_clues=[
+                "Scratched corner near camera",
+                "Initials M.L. inside case",
+            ],
+            campus_zone="main_library",
+            event_time=now - timedelta(hours=1),
+            reporter_name="Sam",
+            reporter_email="sam@campus.edu",
+        )
+    )
+    matches = found["matches"]
+    assert len(matches) == 1
+    match_id = matches[0].id  # type: ignore[index]
+
+    # Impostor who only knows public info ("silver Apple Main Library") MUST fail
+    impostor = await orch.verify_match(
+        match_id,
+        VerificationSubmit(answers=["no idea", "nothing", "silver apple library"]),
+    )
+    assert impostor["result"].passed is False  # type: ignore[union-attr]
+
+    # Real owner swaps Q1/Q2 order, uses stem ("scratch" vs "scratched") and compact initials ("ML" vs "M.L.")
+    owner = await orch.verify_match(
+        match_id,
+        VerificationSubmit(answers=["ML", "scratch on corner", "silver Apple Main Library"]),
+    )
+    assert owner["result"].passed is True  # type: ignore[union-attr]
+    assert owner["recovery_plan"] is not None

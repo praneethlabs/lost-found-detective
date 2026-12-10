@@ -26,179 +26,202 @@
   {% endif %}
 
   <form action="/report/{{ item_type }}" method="post" enctype="multipart/form-data" class="styled-form" novalidate>
-    <div class="form-grid">
-      <div class="form-field full-width">
-        <label for="title">Item Title <span aria-hidden="true">*</span></label>
-        <input
-          id="title"
-          name="title"
-          type="text"
-          required
-          minlength="3"
-          maxlength="120"
-          placeholder="e.g., Navy HydroFlask 32oz Water Bottle"
-          value="{{ form_values.get('title', '') }}"
-        />
-      </div>
+    <input type="hidden" id="tz_offset_minutes" name="tz_offset_minutes" value="0" />
 
-      <div class="form-field full-width">
-        <label for="description">Detailed Description <span aria-hidden="true">*</span></label>
-        <textarea
-          id="description"
-          name="description"
-          rows="4"
-          required
-          minlength="10"
-          maxlength="2000"
-          aria-describedby="description-help"
-          placeholder="Include brand, color, material, stickers, scratches, or where it was last seen..."
-        >{{ form_values.get('description', '') }}</textarea>
-        <small id="description-help" class="field-help">
-          Public description used for matching (brand, color, material, visible condition). Keep private verification clues out of this field.
-        </small>
-      </div>
+    <fieldset class="form-fieldset">
+      <legend>Item Information</legend>
+      <div class="form-grid">
+        <div class="form-field full-width">
+          <label for="title">Item Title <span aria-hidden="true">*</span></label>
+          <input
+            id="title"
+            name="title"
+            type="text"
+            required
+            aria-required="true"
+            minlength="3"
+            maxlength="120"
+            placeholder="e.g., Navy HydroFlask 32oz Water Bottle"
+            value="{{ form_values.get('title', '') }}"
+          />
+        </div>
 
-      {% if item_type == 'found' %}
-      <div class="form-field full-width private-clues-box">
-        <label for="private_verification_clues">
-          Private Verification Clues (1–2 distinguishing details only the real owner would know) <span aria-hidden="true">*</span>
-        </label>
-        <textarea
-          id="private_verification_clues"
-          name="private_verification_clues"
-          rows="3"
-          required
-          maxlength="400"
-          aria-describedby="private-clues-help"
-          placeholder="Enter 1–2 clues (one per line), e.g.:&#10;Small star sticker inside pocket&#10;Scratch near bottom corner"
-        >{{ form_values.get('private_verification_clues', '') }}</textarea>
-        <small id="private-clues-help" class="field-help">
-          Stored separately in the backend and never exposed in public item cards, API responses, notifications, or agent logs. Only the Verification Agent uses these clues to generate ownership questions without revealing answers.
-        </small>
-      </div>
-      {% endif %}
+        <div class="form-field full-width">
+          <label for="description">Detailed Public Description <span aria-hidden="true">*</span></label>
+          <textarea
+            id="description"
+            name="description"
+            rows="4"
+            required
+            aria-required="true"
+            minlength="10"
+            maxlength="2000"
+            aria-describedby="description-help"
+            placeholder="Include brand, color, material, visible condition, or where it was last seen..."
+          >{{ form_values.get('description', '') }}</textarea>
+          <small id="description-help" class="field-help">
+            Public description used for matching (brand, color, material, visible condition). Keep private verification clues out of this field.
+          </small>
+        </div>
 
-      <div class="form-field">
-        <label for="category_hint">Category (optional hint)</label>
-        <select id="category_hint" name="category_hint">
-          <option value="">Auto-detect via AI</option>
-          {% for cat in categories %}
-            <option value="{{ cat }}" {% if form_values.get('category_hint') == cat %}selected{% endif %}>
-              {{ cat.replace('_', ' ') | title }}
-            </option>
-          {% endfor %}
-        </select>
-      </div>
+        {% if item_type == 'found' %}
+        <div class="form-field full-width private-clues-box">
+          <label for="private_verification_clues">
+            Private Verification Clues (1–2 distinguishing details only the real owner would know) <span aria-hidden="true">*</span>
+          </label>
+          <textarea
+            id="private_verification_clues"
+            name="private_verification_clues"
+            rows="3"
+            required
+            aria-required="true"
+            maxlength="400"
+            aria-describedby="private-clues-help"
+            placeholder="Enter 1–2 clues (one per line), e.g.:&#10;Small star sticker inside pocket&#10;Scratch near bottom corner"
+          >{{ form_values.get('private_verification_clues', '') }}</textarea>
+          <small id="private-clues-help" class="field-help">
+            Stored separately on the server and never exposed in public item cards, API responses, notifications, or agent logs. Only the Verification Agent uses these clues to test claimants.
+          </small>
+        </div>
+        {% endif %}
 
-      <div class="form-field">
-        <label for="event_time">Date &amp; Time {{ item_type | capitalize }} (UTC) <span aria-hidden="true">*</span></label>
-        <input
-          id="event_time"
-          name="event_time"
-          type="datetime-local"
-          required
-          value="{{ form_values.get('event_time', default_event_time) }}"
-        />
-      </div>
+        <div class="form-field">
+          <label for="category_hint">Category (optional hint)</label>
+          <select id="category_hint" name="category_hint">
+            <option value="">Auto-detect via AI</option>
+            {% for cat in categories %}
+              <option value="{{ cat }}" {% if form_values.get('category_hint') == cat %}selected{% endif %}>
+                {{ cat.replace('_', ' ') | title }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
 
-      <div class="form-field">
-        <label for="campus_zone">Campus Zone <span aria-hidden="true">*</span></label>
-        <select id="campus_zone" name="campus_zone" required data-zone-select="true">
-          <option value="">Select a campus zone...</option>
-          {% for key, meta in campus_zones.items() %}
-            <option
-              value="{{ key }}"
-              data-lat="{{ meta.lat }}"
-              data-lon="{{ meta.lon }}"
-              {% if form_values.get('campus_zone') == key %}selected{% endif %}
-            >
-              {{ meta.label }}
-            </option>
-          {% endfor %}
-        </select>
-      </div>
-
-      <div class="form-field">
-        <label for="location_detail">Specific Spot / Room (optional)</label>
-        <input
-          id="location_detail"
-          name="location_detail"
-          type="text"
-          maxlength="200"
-          placeholder="e.g., 2nd floor study carrel B-14"
-          value="{{ form_values.get('location_detail', '') }}"
-        />
-      </div>
-
-      <div class="form-field">
-        <label for="latitude">Latitude (auto-filled by zone)</label>
-        <input
-          id="latitude"
-          name="latitude"
-          type="text"
-          inputmode="decimal"
-          placeholder="37.4275"
-          value="{{ form_values.get('latitude', '') }}"
-        />
-      </div>
-
-      <div class="form-field">
-        <label for="longitude">Longitude (auto-filled by zone)</label>
-        <input
-          id="longitude"
-          name="longitude"
-          type="text"
-          inputmode="decimal"
-          placeholder="-122.1700"
-          value="{{ form_values.get('longitude', '') }}"
-        />
-      </div>
-
-      <div class="form-field">
-        <label for="reporter_name">Your Name <span aria-hidden="true">*</span></label>
-        <input
-          id="reporter_name"
-          name="reporter_name"
-          type="text"
-          required
-          minlength="2"
-          maxlength="80"
-          placeholder="Alex Kim"
-          value="{{ form_values.get('reporter_name', '') }}"
-        />
-      </div>
-
-      <div class="form-field">
-        <label for="reporter_email">Your Email <span aria-hidden="true">*</span></label>
-        <input
-          id="reporter_email"
-          name="reporter_email"
-          type="email"
-          required
-          maxlength="120"
-          placeholder="alex@campus.edu"
-          value="{{ form_values.get('reporter_email', '') }}"
-        />
-      </div>
-
-      <div class="form-field full-width">
-        <label for="image">Item Photo (JPEG, PNG, or WEBP, max 5 MB)</label>
-        <input
-          id="image"
-          name="image"
-          type="file"
-          accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-          aria-describedby="image-help"
-          data-image-input="true"
-        />
-        <small id="image-help" class="field-help">
-          Images are validated, resized, and compressed automatically before Gemini Vision analysis.
-        </small>
-        <div id="image-preview-wrap" class="image-preview-wrap" hidden>
-          <img id="image-preview" src="" alt="Preview of uploaded item photo" class="image-preview" />
+        <div class="form-field">
+          <label for="image">Item Photo (JPEG, PNG, or WEBP, max 5 MB)</label>
+          <input
+            id="image"
+            name="image"
+            type="file"
+            accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+            aria-describedby="image-help"
+            data-image-input="true"
+          />
+          <small id="image-help" class="field-help">
+            Images are validated, resized, and compressed before analysis.
+          </small>
+          <figure id="image-preview-wrap" class="image-preview-wrap" hidden>
+            <img id="image-preview" src="" alt="Preview of uploaded item photo" class="image-preview" />
+            <figcaption class="field-help">Selected image preview</figcaption>
+          </figure>
         </div>
       </div>
-    </div>
+    </fieldset>
+
+    <fieldset class="form-fieldset">
+      <legend>Location &amp; Timestamp</legend>
+      <div class="form-grid">
+        <div class="form-field">
+          <label for="event_time">Date &amp; Time {{ item_type | capitalize }} (Local Time) <span aria-hidden="true">*</span></label>
+          <input
+            id="event_time"
+            name="event_time"
+            type="datetime-local"
+            required
+            aria-required="true"
+            data-autofill-local="{% if form_values.get('event_time') %}false{% else %}true{% endif %}"
+            value="{{ form_values.get('event_time', default_event_time) }}"
+          />
+        </div>
+
+        <div class="form-field">
+          <label for="campus_zone">Campus Zone <span aria-hidden="true">*</span></label>
+          <select id="campus_zone" name="campus_zone" required aria-required="true" data-zone-select="true">
+            <option value="">Select a campus zone...</option>
+            {% for key, meta in campus_zones.items() %}
+              <option
+                value="{{ key }}"
+                data-lat="{{ meta.lat }}"
+                data-lon="{{ meta.lon }}"
+                {% if form_values.get('campus_zone') == key %}selected{% endif %}
+              >
+                {{ meta.label }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-field">
+          <label for="location_detail">Specific Spot / Room (optional)</label>
+          <input
+            id="location_detail"
+            name="location_detail"
+            type="text"
+            maxlength="200"
+            placeholder="e.g., 2nd floor study carrel B-14"
+            value="{{ form_values.get('location_detail', '') }}"
+          />
+        </div>
+
+        <div class="form-field">
+          <label for="latitude">Latitude (auto-filled by zone)</label>
+          <input
+            id="latitude"
+            name="latitude"
+            type="text"
+            inputmode="decimal"
+            placeholder="37.4275"
+            value="{{ form_values.get('latitude', '') }}"
+          />
+        </div>
+
+        <div class="form-field">
+          <label for="longitude">Longitude (auto-filled by zone)</label>
+          <input
+            id="longitude"
+            name="longitude"
+            type="text"
+            inputmode="decimal"
+            placeholder="-122.1700"
+            value="{{ form_values.get('longitude', '') }}"
+          />
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset class="form-fieldset">
+      <legend>Reporter Contact</legend>
+      <div class="form-grid">
+        <div class="form-field">
+          <label for="reporter_name">Your Name <span aria-hidden="true">*</span></label>
+          <input
+            id="reporter_name"
+            name="reporter_name"
+            type="text"
+            required
+            aria-required="true"
+            minlength="2"
+            maxlength="80"
+            placeholder="Alex Kim"
+            value="{{ form_values.get('reporter_name', '') }}"
+          />
+        </div>
+
+        <div class="form-field">
+          <label for="reporter_email">Your Email <span aria-hidden="true">*</span></label>
+          <input
+            id="reporter_email"
+            name="reporter_email"
+            type="email"
+            required
+            aria-required="true"
+            maxlength="120"
+            placeholder="alex@campus.edu"
+            value="{{ form_values.get('reporter_email', '') }}"
+          />
+        </div>
+      </div>
+    </fieldset>
 
     <div class="form-actions">
       <button type="submit" class="btn btn-primary">

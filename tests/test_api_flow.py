@@ -59,7 +59,10 @@ def test_api_end_to_end_recovery_lifecycle(
     # 4. Verify Ownership passes
     r_ver = client.post(
         f"/api/v1/matches/{match_id}/verify",
-        json={"claimant_email": "maya@campus.edu", "answers": ["SECRET_FOX_STICKER", "SECRET_ML", "white apple"]},
+        json={
+            "claimant_email": "maya@campus.edu",
+            "answers": ["SECRET_FOX_STICKER", "SECRET_ML", "white apple"],
+        },
     )
     assert r_ver.status_code == 200
     assert r_ver.json()["result"]["passed"] is True
@@ -174,3 +177,36 @@ def test_demo_seed_and_accessible_html_pages(fallback_client: TestClient) -> Non
     )
     assert bad_report.status_code == 400
     assert 'role="alert"' in bad_report.text
+
+    # Verify timezone offset conversion from browser local time (e.g. IST -330 mins) works in real-time flow
+    lost_local = fallback_client.post(
+        "/report/lost",
+        data={
+            "title": "Black Leather Backpack",
+            "description": "Lost black leather backpack at Main Library second floor.",
+            "campus_zone": "main_library",
+            "event_time": "2026-12-10T12:00",
+            "tz_offset_minutes": "-330",
+            "reporter_name": "Kiran",
+            "reporter_email": "kiran@campus.edu",
+        },
+        follow_redirects=False,
+    )
+    assert lost_local.status_code == 303
+
+    found_local = fallback_client.post(
+        "/report/found",
+        data={
+            "title": "Black Leather Backpack",
+            "description": "Found black leather backpack at Main Library second floor.",
+            "private_verification_clues": "Brass zipper charm\nNotebook inside front pocket",
+            "campus_zone": "main_library",
+            "event_time": "2026-12-10T13:15",
+            "tz_offset_minutes": "-330",
+            "reporter_name": "Asha",
+            "reporter_email": "asha@campus.edu",
+        },
+        follow_redirects=False,
+    )
+    assert found_local.status_code == 303
+    assert "/matches" in found_local.headers["location"]

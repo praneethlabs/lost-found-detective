@@ -31,11 +31,17 @@ flowchart LR
 - `app/middleware/`: `SecurityHeadersMiddleware` and sliding-window `RateLimitMiddleware`
 - `app/templates/` & `app/static/`: Server-rendered Jinja2 templates (`autoescape=True`), vanilla JS, WCAG AA CSS
 
-## Google Cloud Services Integration
-- **Google Gemini (`google-genai`)**: `gemini-2.5-flash` for multimodal vision attribute extraction, pairwise visual comparison, verification question generation, and answer grading; `text-embedding-004` for cached description embeddings. Automatically falls back to deterministic rule-based mode if `GEMINI_API_KEY` is absent or a call fails.
-- **Google Cloud Firestore**: Selected when `USE_FIRESTORE=true` and credentials are configured; falls back cleanly to an in-memory repository otherwise.
-- **Google Cloud Storage (optional)**: Mirrors validated/compressed uploaded photos when `GCS_BUCKET_NAME` is configured, serving from local storage otherwise.
-- **Google Cloud Run**: Containerized via `Dockerfile` listening on `$PORT`.
+## Powered by Google
+
+Every Google integration degrades gracefully so the application runs both on Google Cloud and locally without credentials:
+
+- **Gemini API (`google-genai`)**: `gemini-2.5-flash` for multimodal vision attribute extraction, pairwise item comparison, non-spoiling verification question generation, and claimant grading; `text-embedding-004` for cached description embeddings — all routed through [app/services/gemini_client.py](app/services/gemini_client.py) with explicit timeouts, exception handling, and deterministic rule-based fallbacks.
+- **Google Cloud Firestore**: Active when `USE_FIRESTORE=true` (or `APP_ENV=production` with `GOOGLE_CLOUD_PROJECT`) and credentials exist; falls back to the in-memory repository otherwise and logs the active backend at startup.
+- **Google Secret Manager**: Reads `GEMINI_API_KEY` injected on Cloud Run via `--set-secrets` or fetches `GEMINI_API_KEY_SECRET_NAME` via [app/services/secrets_service.py](app/services/secrets_service.py), falling back to `.env` locally.
+- **Google Cloud Logging**: Emits structured JSON logs (`severity`, `agent`, `action`, `item_id`, `match_id`, `mode`) via [app/services/logging_service.py](app/services/logging_service.py).
+- **Google Cloud Storage**: Optional image mirroring when `GCS_BUCKET` (or `GCS_BUCKET_NAME`) is set, with local/in-memory fallback.
+- **Google Maps & Google Calendar**: Key-free "Open in Google Maps" and "Add to Google Calendar" links on match and pickup pages via [app/services/google_links.py](app/services/google_links.py).
+- **Google Cloud Run**: Containerized via `Dockerfile` (non-root `appuser`, listens on `$PORT`, exposes `/health`).
 
 ## Local Setup & Run
 
@@ -83,8 +89,10 @@ gcloud run deploy lost-found-detective \
   --platform managed \
   --region us-central1 \
   --allow-unauthenticated \
-  --set-env-vars "USE_FIRESTORE=true,GOOGLE_CLOUD_PROJECT=YOUR_PROJECT_ID" \
-  --set-secrets "GEMINI_API_KEY=gemini-api-key:latest"
+  --min-instances 1 \
+  --max-instances 1 \
+  --set-env-vars "APP_ENV=production,USE_FIRESTORE=true,GOOGLE_CLOUD_PROJECT=YOUR_PROJECT_ID" \
+  --set-secrets GEMINI_API_KEY=gemini-api-key:latest
 ```
 
 ## How Scoring Criteria Are Met

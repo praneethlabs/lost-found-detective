@@ -12,7 +12,6 @@ from app.models.recovery import RecoveryPlan
 from app.models.verification import VerificationChallengeInternal
 from app.repositories.base import DataRepository
 
-
 OPEN_MATCHABLE_STATUSES = {ItemStatus.REPORTED, ItemStatus.MATCHED}
 
 
@@ -105,7 +104,9 @@ class InMemoryRepository(DataRepository):
             match = self._matches.get(match_id)
             return match.model_copy(deep=True) if match else None
 
-    async def get_match_by_pair(self, lost_item_id: str, found_item_id: str) -> Optional[MatchRecord]:
+    async def get_match_by_pair(
+        self, lost_item_id: str, found_item_id: str
+    ) -> Optional[MatchRecord]:
         async with self._lock:
             for m in self._matches.values():
                 if m.lost_item_id == lost_item_id and m.found_item_id == found_item_id:

@@ -1,11 +1,12 @@
 """JSON REST API endpoints for Lost & Found Detective."""
 
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from pydantic import ValidationError
 
+from app.constants import DEFAULT_LOG_LIMIT, MAX_LOG_LIMIT
 from app.dependencies import AppContainer
 from app.models.agent_log import AgentLogEntry
 from app.models.item import ItemCreate, ItemPublic, ItemStatus, ItemType
@@ -22,6 +23,15 @@ router = APIRouter(prefix="/api/v1", tags=["api"])
 def get_container(request: Request) -> AppContainer:
     """Resolve the wired AppContainer from FastAPI app state."""
     return request.app.state.container  # type: ignore[no-any-return]
+
+
+async def read_optional_upload(
+    image: Optional[UploadFile], max_bytes: int
+) -> Tuple[Optional[bytes], Optional[str]]:
+    """Read an optional uploaded image up to max_bytes + 1 without exhausting memory."""
+    if image is None or not image.filename:
+        return None, None
+    return await image.read(max_bytes + 1), image.content_type
 
 
 async def hydrate_match(container: AppContainer, match: MatchRecord) -> Optional[MatchPublic]:
@@ -41,7 +51,9 @@ async def hydrate_match(container: AppContainer, match: MatchRecord) -> Optional
         matching_mode=match.matching_mode,
         status=match.status,
         verification_attempts_used=challenge.attempts_used if challenge else 0,
-        verification_max_attempts=challenge.max_attempts if challenge else container.settings.max_verification_attempts,
+        verification_max_attempts=(
+            challenge.max_attempts if challenge else container.settings.max_verification_attempts
+        ),
         verification_passed=challenge.passed if challenge else False,
         verification_locked=challenge.locked if challenge else False,
         created_at=match.created_at,
@@ -83,35 +95,26 @@ async def api_create_item(
     container: AppContainer = Depends(get_container),
 ) -> Dict[str, object]:
     """Create a lost or found item report and trigger the autonomous multi-agent workflow."""
-    try:
-        payload = ItemCreate(
-            item_type=item_type,
-            title=title,
-            description=description,
-            private_verification_clues=private_verification_clues if item_type == ItemType.FOUND else [],  # type: ignore[arg-type]
-            category_hint=category_hint or None,
-            campus_zone=campus_zone,
-            location_detail=location_detail or None,
-            latitude=latitude,
-            longitude=longitude,
-            event_time=event_time,
-            reporter_name=reporter_name,
-            reporter_email=reporter_email,
-        )
-    except ValidationError as exc:
-        raise HTTPException(status_code=422, detail=exc.errors()) from exc
-
-    image_bytes: Optional[bytes] = None
-    content_type: Optional[str] = None
-    if image is not None and image.filename:
-        image_bytes = await image.read(container.settings.max_upload_bytes + 1)
-        content_type = image.content_type
-
+    payload = _validate_api_item_payload(
+        item_type=item_type,
+        title=title,
+        description=description,
+        private_verification_clues=private_verification_clues,
+        category_hint=category_hint,
+        campus_zone=campus_zone,
+        location_detail=location_detail,
+        latitude=latitude,
+        longitude=longitude,
+        event_time=event_time,
+        reporter_name=reporter_name,
+        reporter_email=reporter_email,
+    )
+    image_bytes, content_type = await read_optional_upload(
+        image, container.settings.max_upload_bytes
+    )
     try:
         outcome = await container.orchestrator.submit_report(
-            payload=payload,
-            image_bytes=image_bytes,
-            declared_content_type=content_type,
+            payload=payload, image_bytes=image_bytes, declared_content_type=content_type
         )
     except ImageValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -121,10 +124,21 @@ async def api_create_item(
     hydrated_matches = [
         hm for m in raw_matches if (hm := await hydrate_match(container, m)) is not None
     ]
-    return {
-        "item": item_internal.to_public(),  # type: ignore[attr-defined]
-        "matches": hydrated_matches,
-    }
+    return {"item": item_internal.to_public(), "matches": hydrated_matches}  # type: ignore[attr-defined]
+
+
+def _validate_api_item_payload(**kwargs: object) -> ItemCreate:
+    """Build and validate ItemCreate from multipart form fields."""
+    raw_clues = kwargs.pop("private_verification_clues", None)
+    item_type = kwargs["item_type"]
+    clues_value: object = raw_clues if item_type == ItemType.FOUND else []
+    try:
+        return ItemCreate(
+            **kwargs,  # type: ignore[arg-type]
+            private_verification_clues=clues_value,  # type: ignore[arg-type]
+        )
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=exc.errors()) from exc
 
 
 @router.get("/items", response_model=List[ItemPublic])
@@ -134,11 +148,9 @@ async def api_list_items(
     reporter_email: Optional[str] = None,
     container: AppContainer = Depends(get_container),
 ) -> List[ItemPublic]:
-    """List reported items (client-safe DTOs without hidden_details)."""
+    """List reported items (client-safe DTOs without private clues)."""
     items = await container.repo.list_items(
-        item_type=item_type,
-        status=item_status,
-        reporter_email=reporter_email,
+        item_type=item_type, status=item_status, reporter_email=reporter_email
     )
     return [i.to_public() for i in items]
 
@@ -148,7 +160,7 @@ async def api_get_item(
     item_id: str,
     container: AppContainer = Depends(get_container),
 ) -> ItemPublic:
-    """Fetch a single item without hidden_details."""
+    """Fetch a single item without private clues."""
     item = await container.repo.get_item(item_id)
     if not item:
         raise HTTPException(status_code=404, detail="Item not found.")
@@ -184,7 +196,9 @@ async def api_get_verification(
         found_item = await container.repo.get_item(match.found_item_id)
         if not found_item:
             raise HTTPException(status_code=404, detail="Found item not found.")
-        challenge, _, _ = await container.orchestrator.verification.prepare_challenge(match, found_item)
+        challenge, _, _ = await container.orchestrator.verification.prepare_challenge(
+            match, found_item
+        )
     return challenge.to_public()
 
 
@@ -196,10 +210,9 @@ async def api_submit_verification(
 ) -> Dict[str, object]:
     """Submit claimant answers to Verification Agent; pass triggers Recovery Coordinator."""
     try:
-        outcome = await container.orchestrator.verify_match(match_id, submission)
+        return await container.orchestrator.verify_match(match_id, submission)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return outcome
 
 
 @router.get("/matches/{match_id}/recovery", response_model=RecoveryPlan)
@@ -253,9 +266,9 @@ async def api_mark_notification_read(
 
 @router.get("/agent-logs", response_model=List[AgentLogEntry])
 async def api_list_agent_logs(
-    limit: int = 100,
+    limit: int = DEFAULT_LOG_LIMIT,
     container: AppContainer = Depends(get_container),
 ) -> List[AgentLogEntry]:
     """Return recent autonomous agent activity entries."""
-    safe_limit = max(1, min(limit, 250))
+    safe_limit = max(1, min(limit, MAX_LOG_LIMIT))
     return await container.repo.list_logs(limit=safe_limit)

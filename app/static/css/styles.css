@@ -119,6 +119,9 @@ a {
 }
 
 .runtime-pills {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: flex;
   gap: 0.4rem;
   flex-wrap: wrap;
@@ -167,6 +170,14 @@ a {
 }
 
 .primary-nav {
+  display: flex;
+  align-items: center;
+}
+
+.nav-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
@@ -354,6 +365,9 @@ a {
 }
 
 .stats-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 1rem;
@@ -530,6 +544,32 @@ a {
   margin-top: 1.25rem;
 }
 
+.form-fieldset {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem 1.15rem;
+  margin: 0 0 1.25rem;
+}
+
+.form-fieldset legend {
+  font-weight: 700;
+  font-size: 0.98rem;
+  padding: 0 0.45rem;
+  color: var(--text);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -624,9 +664,17 @@ a {
 }
 
 .cards-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
   gap: 1.15rem;
+}
+
+.item-media,
+.pair-figure {
+  margin: 0;
 }
 
 .item-card {
@@ -762,14 +810,16 @@ a {
   padding: 0.6rem 0.75rem;
 }
 
-.metric-box span {
+.metric-box dt {
   display: block;
   font-size: 0.78rem;
   color: var(--text-muted);
 }
 
-.metric-box strong {
+.metric-box dd {
+  margin: 0.15rem 0 0;
   font-size: 1.1rem;
+  font-weight: 700;
 }
 
 .match-pair {
@@ -908,6 +958,16 @@ a {
   gap: 0.5rem;
 }
 
+.powered-by {
+  margin: 0.25rem 0 0;
+  font-size: 0.8rem;
+}
+
+.compact-item h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}
+
 .empty-state {
   color: var(--text-muted);
   margin: 0.25rem 0;
@@ -936,5 +996,10 @@ a {
 
   .primary-nav.is-open {
     display: flex;
+  }
+
+  .nav-list {
+    flex-direction: column;
+    align-items: stretch;
   }
 }

@@ -3,18 +3,18 @@
 
 {% block content %}
 <section aria-labelledby="items-heading">
-  <div class="page-header">
+  <header class="page-header">
     <div>
       <h1 id="items-heading">Reported Items</h1>
-      <p class="lead">Track lost and found items through the autonomous lifecycle. Private hidden details remain strictly hidden.</p>
+      <p class="lead">Track lost and found items through the autonomous lifecycle. Private verification clues remain strictly server-side.</p>
     </div>
     <div class="header-actions">
       <a href="/report/lost" class="btn btn-primary">Report Lost</a>
       <a href="/report/found" class="btn btn-secondary">Report Found</a>
     </div>
-  </div>
+  </header>
 
-  <form method="get" action="/my-items" class="filter-bar" aria-label="Filter items">
+  <form method="get" action="/my-items" class="filter-bar" role="search" aria-label="Filter reported items">
     <div class="filter-field">
       <label for="filter-email">Reporter Email</label>
       <input
@@ -46,36 +46,39 @@
   </form>
 
   {% if items %}
-    <div class="cards-grid">
+    <ul class="cards-grid">
       {% for item in items %}
-        <article class="item-card">
-          <div class="item-media">
-            {% if item.image_url %}
-              <img src="{{ item.image_url }}" alt="Photo of {{ item.title }}" class="item-thumb" />
-            {% else %}
-              <div class="item-thumb-placeholder" aria-label="No photo uploaded">No Photo</div>
-            {% endif %}
-          </div>
-          <div class="item-body">
-            <div class="item-badges">
-              <span class="type-badge type-{{ item.item_type.value }}">{{ item.item_type.value | upper }}</span>
-              <span class="status-badge status-{{ item.status.value }}">{{ item.status.value.replace('_', ' ') }}</span>
-              <span class="mode-badge mode-{{ item.intake_mode }}">{{ item.intake_mode }}</span>
+        <li class="item-card-wrap">
+          <article class="item-card">
+            <figure class="item-media">
+              {% if item.image_url %}
+                <img src="{{ item.image_url }}" alt="Photo of {{ item.title }}" class="item-thumb" />
+              {% else %}
+                <div class="item-thumb-placeholder" aria-label="No photo uploaded">No Photo</div>
+              {% endif %}
+            </figure>
+            <div class="item-body">
+              <div class="item-badges">
+                <span class="type-badge type-{{ item.item_type.value }}">{{ item.item_type.value | upper }}</span>
+                <span class="status-badge status-{{ item.status.value }}">{{ item.status.value.replace('_', ' ') }}</span>
+                <span class="mode-badge mode-{{ item.intake_mode }}">{{ item.intake_mode }}</span>
+              </div>
+              <h2>{{ item.title }}</h2>
+              <p class="item-desc">{{ item.description }}</p>
+              <dl class="attr-list">
+                <div><dt>Category</dt><dd>{{ item.attributes.category.replace('_', ' ') }}</dd></div>
+                <div><dt>Brand</dt><dd>{{ item.attributes.brand or 'Unspecified' }}</dd></div>
+                <div><dt>Color</dt><dd>{{ item.attributes.color or 'Unspecified' }}</dd></div>
+                <div><dt>Zone</dt><dd>{{ item.campus_zone_label }}</dd></div>
+                <div><dt>Reported Time</dt><dd><time datetime="{{ item.event_time.isoformat() }}">{{ item.event_time.strftime('%Y-%m-%d %H:%M UTC') }}</time></dd></div>
+                <div><dt>Reporter</dt><dd>{{ item.reporter_name }} ({{ item.reporter_email }})</dd></div>
+                <div><dt>Private Clues</dt><dd>{% if item.has_private_clues %}Protected on server{% else %}None{% endif %}</dd></div>
+              </dl>
             </div>
-            <h2>{{ item.title }}</h2>
-            <p class="item-desc">{{ item.description }}</p>
-            <dl class="attr-list">
-              <div><dt>Category</dt><dd>{{ item.attributes.category.replace('_', ' ') }}</dd></div>
-              <div><dt>Brand</dt><dd>{{ item.attributes.brand or 'Unspecified' }}</dd></div>
-              <div><dt>Color</dt><dd>{{ item.attributes.color or 'Unspecified' }}</dd></div>
-              <div><dt>Zone</dt><dd>{{ item.campus_zone_label }}</dd></div>
-              <div><dt>Reporter</dt><dd>{{ item.reporter_name }} ({{ item.reporter_email }})</dd></div>
-              <div><dt>Private Clues</dt><dd>{% if item.has_private_clues %}Protected privately{% else %}None{% endif %}</dd></div>
-            </dl>
-          </div>
-        </article>
+          </article>
+        </li>
       {% endfor %}
-    </div>
+    </ul>
   {% else %}
     <div class="panel">
       <p class="empty-state">No items match the current filter.</p>

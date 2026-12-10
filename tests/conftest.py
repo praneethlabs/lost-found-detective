@@ -63,7 +63,11 @@ class FakeGeminiClient(GeminiClient):
         self.calls["intake"] += 1
         lowered = f"{title} {description}".lower()
         category = "electronics" if "airpod" in lowered or "laptop" in lowered else "bottle_tumbler"
-        brand = "Apple" if "airpod" in lowered else ("HydroFlask" if "hydroflask" in lowered else "Generic")
+        brand = (
+            "Apple"
+            if "airpod" in lowered
+            else ("HydroFlask" if "hydroflask" in lowered else "Generic")
+        )
         color = "white" if "white" in lowered else ("navy" if "navy" in lowered else "black")
         return IntakeVisionPayload(
             attributes=ExtractedAttributes(
@@ -111,7 +115,8 @@ class FakeGeminiClient(GeminiClient):
                 GeneratedQuestionItem(
                     prompt="What sticker or private detail is placed inside the item?",
                     expected_answer=clue_1,
-                    expected_keywords=[w.lower() for w in clue_1.split() if len(w) >= 2] or ["fox", "sticker"],
+                    expected_keywords=[w.lower() for w in clue_1.split() if len(w) >= 2]
+                    or ["fox", "sticker"],
                 ),
                 GeneratedQuestionItem(
                     prompt="What engraved initials or secondary hidden mark appear on the item?",
@@ -162,13 +167,19 @@ class FailingGeminiClient(GeminiClient):
     async def embed_text(self, text: str) -> List[float]:
         raise GeminiUnavailableError("Simulated Gemini outage")
 
-    async def compare_items_visual_and_attributes(self, *args: Any, **kwargs: Any) -> Tuple[float, str]:
+    async def compare_items_visual_and_attributes(
+        self, *args: Any, **kwargs: Any
+    ) -> Tuple[float, str]:
         raise GeminiUnavailableError("Simulated Gemini outage")
 
-    async def generate_verification_questions(self, *args: Any, **kwargs: Any) -> VerificationQuestionsPayload:
+    async def generate_verification_questions(
+        self, *args: Any, **kwargs: Any
+    ) -> VerificationQuestionsPayload:
         raise GeminiUnavailableError("Simulated Gemini outage")
 
-    async def grade_verification_answers(self, *args: Any, **kwargs: Any) -> VerificationGradePayload:
+    async def grade_verification_answers(
+        self, *args: Any, **kwargs: Any
+    ) -> VerificationGradePayload:
         raise GeminiUnavailableError("Simulated Gemini outage")
 
 
@@ -177,6 +188,7 @@ def test_settings(tmp_path: Path) -> Settings:
     return Settings(
         gemini_api_key="",
         use_firestore=False,
+        auto_seed_on_startup=False,
         local_upload_dir=str(tmp_path / "uploads"),
         rate_limit_requests=200,
         rate_limit_window_seconds=60,

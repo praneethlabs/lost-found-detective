@@ -64,7 +64,9 @@ class DataRepository(ABC):
         """Fetch a match by ID."""
 
     @abstractmethod
-    async def get_match_by_pair(self, lost_item_id: str, found_item_id: str) -> Optional[MatchRecord]:
+    async def get_match_by_pair(
+        self, lost_item_id: str, found_item_id: str
+    ) -> Optional[MatchRecord]:
         """Fetch an existing match for a lost/found pair if one exists."""
 
     @abstractmethod

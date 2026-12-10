@@ -19,12 +19,12 @@
             <small>Multi-Agent AI Recovery</small>
           </span>
         </a>
-        <div class="runtime-pills" aria-label="System runtime status">
-          <span class="pill {% if gemini_configured %}pill-ai{% else %}pill-fallback{% endif %}">
-            {% if gemini_configured %}Gemini 2.5 Flash Active{% else %}Graceful Fallback Mode{% endif %}
-          </span>
-          <span class="pill pill-neutral">Storage: {{ storage_backend }}</span>
-        </div>
+        <ul class="runtime-pills" aria-label="System runtime status">
+          <li class="pill {% if gemini_configured %}pill-ai{% else %}pill-fallback{% endif %}">
+            {{ gemini_status_label }}
+          </li>
+          <li class="pill pill-neutral">Storage: {{ storage_backend }}</li>
+        </ul>
       </div>
 
       <button
@@ -37,24 +37,30 @@
         Menu
       </button>
 
-      <nav id="primary-nav" class="primary-nav" aria-label="Primary">
-        <a href="/" class="nav-link {% if active_page == 'home' %}is-active{% endif %}">Dashboard</a>
-        <a href="/report/lost" class="nav-link {% if active_page == 'report_lost' %}is-active{% endif %}">Report Lost</a>
-        <a href="/report/found" class="nav-link {% if active_page == 'report_found' %}is-active{% endif %}">Report Found</a>
-        <a href="/my-items" class="nav-link {% if active_page == 'my_items' %}is-active{% endif %}">My Items</a>
-        <a href="/matches" class="nav-link {% if active_page == 'matches' %}is-active{% endif %}">
-          Matches
-          {% if open_matches_count > 0 %}
-            <span class="nav-badge" aria-label="{{ open_matches_count }} active matches">{{ open_matches_count }}</span>
-          {% endif %}
-        </a>
-        <a href="/notifications" class="nav-link {% if active_page == 'notifications' %}is-active{% endif %}">
-          Notifications
-          {% if unread_notifications > 0 %}
-            <span class="nav-badge nav-badge-alert" aria-label="{{ unread_notifications }} unread notifications">{{ unread_notifications }}</span>
-          {% endif %}
-        </a>
-        <a href="/agent-log" class="nav-link {% if active_page == 'agent_log' %}is-active{% endif %}">Agent Log</a>
+      <nav id="primary-nav" class="primary-nav" aria-label="Primary navigation">
+        <ul class="nav-list">
+          <li><a href="/" class="nav-link {% if active_page == 'home' %}is-active{% endif %}" {% if active_page == 'home' %}aria-current="page"{% endif %}>Dashboard</a></li>
+          <li><a href="/report/lost" class="nav-link {% if active_page == 'report_lost' %}is-active{% endif %}" {% if active_page == 'report_lost' %}aria-current="page"{% endif %}>Report Lost</a></li>
+          <li><a href="/report/found" class="nav-link {% if active_page == 'report_found' %}is-active{% endif %}" {% if active_page == 'report_found' %}aria-current="page"{% endif %}>Report Found</a></li>
+          <li><a href="/my-items" class="nav-link {% if active_page == 'my_items' %}is-active{% endif %}" {% if active_page == 'my_items' %}aria-current="page"{% endif %}>My Items</a></li>
+          <li>
+            <a href="/matches" class="nav-link {% if active_page == 'matches' %}is-active{% endif %}" {% if active_page == 'matches' %}aria-current="page"{% endif %}>
+              Matches
+              {% if open_matches_count > 0 %}
+                <span class="nav-badge" aria-label="{{ open_matches_count }} active matches">{{ open_matches_count }}</span>
+              {% endif %}
+            </a>
+          </li>
+          <li>
+            <a href="/notifications" class="nav-link {% if active_page == 'notifications' %}is-active{% endif %}" {% if active_page == 'notifications' %}aria-current="page"{% endif %}>
+              Notifications
+              {% if unread_notifications > 0 %}
+                <span class="nav-badge nav-badge-alert" aria-label="{{ unread_notifications }} unread notifications">{{ unread_notifications }}</span>
+              {% endif %}
+            </a>
+          </li>
+          <li><a href="/agent-log" class="nav-link {% if active_page == 'agent_log' %}is-active{% endif %}" {% if active_page == 'agent_log' %}aria-current="page"{% endif %}>Agent Log</a></li>
+        </ul>
       </nav>
     </div>
   </header>
@@ -73,8 +79,16 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p>Lost &amp; Found Detective — Autonomous Intake, Matching, Verification, Notification &amp; Recovery Agents.</p>
-      <p><a href="/api/v1/health">API Health</a> &middot; <a href="/docs">OpenAPI Docs</a></p>
+      <div>
+        <p>Lost &amp; Found Detective — Autonomous Intake, Matching, Verification, Notification &amp; Recovery Agents.</p>
+        <p class="powered-by">
+          <strong>Powered by Google:</strong> Gemini 2.5 Flash &amp; Embeddings &middot; Cloud Firestore &middot;
+          Cloud Run &middot; Cloud Storage &middot; Cloud Logging &middot; Secret Manager &middot; Google Maps &amp; Calendar
+        </p>
+      </div>
+      <nav aria-label="Footer links">
+        <a href="/api/v1/health">API Health</a> &middot; <a href="/docs">OpenAPI Docs</a>
+      </nav>
     </div>
   </footer>
 

@@ -3,17 +3,18 @@
 
 {% block content %}
 <section aria-labelledby="log-heading">
-  <div class="page-header">
+  <header class="page-header">
     <div>
       <h1 id="log-heading">Autonomous Agent Activity Log</h1>
       <p class="lead">Transparent audit trail of every autonomous decision made by the Orchestrator and its five specialized agents.</p>
     </div>
     <a href="/agent-log" class="btn btn-outline">Refresh Log</a>
-  </div>
+  </header>
 
   {% if logs %}
     <div class="table-wrap">
       <table class="data-table">
+        <caption class="sr-only">Autonomous multi-agent workflow activity log</caption>
         <thead>
           <tr>
             <th scope="col">Timestamp (UTC)</th>
@@ -26,7 +27,7 @@
         <tbody>
           {% for entry in logs %}
             <tr>
-              <td class="nowrap">{{ entry.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+              <td class="nowrap"><time datetime="{{ entry.created_at.isoformat() }}">{{ entry.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</time></td>
               <td><span class="agent-badge">{{ entry.agent.value }}</span></td>
               <td><code>{{ entry.action }}</code></td>
               <td><span class="mode-badge mode-{{ entry.mode }}">{{ entry.mode }}</span></td>
@@ -38,7 +39,7 @@
     </div>
   {% else %}
     <div class="panel">
-      <p class="empty-state">No agent activity recorded yet. Seed demo data or submit a report to inspect the pipeline.</p>
+      <p class="empty-state">No agent activity recorded yet. Submit a report or load sample demo data to inspect the pipeline.</p>
     </div>
   {% endif %}
 </section>

@@ -1,15 +1,18 @@
-"""Demo dataset generator with lightweight Pillow-rendered item photos and unpredictable runtime clues."""
+"""Demo dataset generator with lightweight Pillow-rendered photos and runtime-generated clues."""
 
 import io
+import logging
 import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Tuple
 
 from PIL import Image, ImageDraw
 
 from app.agents.orchestrator import AgentOrchestrator
 from app.models.item import ItemCreate, ItemType
 from app.repositories.base import DataRepository
+
+logger = logging.getLogger(__name__)
 
 _MOTIF_POOL = (
     "comet decal",
@@ -24,7 +27,7 @@ _SURFACE_POOL = ("inside lid", "underneath base", "inner seam", "back corner", "
 
 
 def _generate_runtime_demo_clues() -> List[str]:
-    """Generate unpredictable private verification clues at runtime (never hardcoded in repo)."""
+    """Generate unpredictable private verification clues at runtime (never hardcoded)."""
     color = secrets.choice(_COLOR_POOL)
     motif = secrets.choice(_MOTIF_POOL)
     surface = secrets.choice(_SURFACE_POOL)
@@ -45,24 +48,8 @@ def _render_demo_png(
     """Create a compact (<10 KB) synthetic PNG photo for demo items."""
     img = Image.new("RGB", (480, 320), bg_rgb)
     draw = ImageDraw.Draw(img)
-
-    # Subtle framing card
     draw.rectangle([28, 28, 452, 292], outline=(230, 236, 245), width=3)
-
-    if shape == "bottle":
-        draw.rounded_rectangle([195, 78, 285, 255], radius=16, fill=accent_rgb)
-        draw.rectangle([215, 55, 265, 82], fill=(45, 55, 72))
-    elif shape == "earbuds":
-        draw.rounded_rectangle([165, 90, 315, 230], radius=34, fill=accent_rgb, outline=(180, 190, 205), width=4)
-        draw.line([168, 145, 312, 145], fill=(160, 172, 188), width=3)
-    elif shape == "wallet":
-        draw.rounded_rectangle([135, 95, 345, 225], radius=14, fill=accent_rgb, outline=(95, 75, 60), width=4)
-        draw.line([135, 160, 345, 160], fill=(95, 75, 60), width=2)
-    else:
-        draw.ellipse([155, 115, 230, 190], outline=accent_rgb, width=8)
-        draw.ellipse([250, 115, 325, 190], outline=accent_rgb, width=8)
-        draw.line([230, 145, 250, 145], fill=accent_rgb, width=6)
-
+    _draw_demo_shape(draw, accent_rgb, shape)
     draw.text((48, 260), label, fill=(240, 244, 250))
 
     buf = io.BytesIO()
@@ -70,12 +57,32 @@ def _render_demo_png(
     return buf.getvalue()
 
 
-async def seed_demo_data(repo: DataRepository, orchestrator: AgentOrchestrator) -> Dict[str, int]:
-    """Reset and populate realistic lost/found items through the live multi-agent pipeline."""
-    await repo.clear_all()
-    now = datetime.now(timezone.utc)
+def _draw_demo_shape(
+    draw: ImageDraw.ImageDraw, accent_rgb: Tuple[int, int, int], shape: str
+) -> None:
+    """Draw a simple recognizable icon silhouette for demo item thumbnails."""
+    if shape == "bottle":
+        draw.rounded_rectangle([195, 78, 285, 255], radius=16, fill=accent_rgb)
+        draw.rectangle([215, 55, 265, 82], fill=(45, 55, 72))
+    elif shape == "earbuds":
+        draw.rounded_rectangle(
+            [165, 90, 315, 230], radius=34, fill=accent_rgb, outline=(180, 190, 205), width=4
+        )
+        draw.line([168, 145, 312, 145], fill=(160, 172, 188), width=3)
+    elif shape == "wallet":
+        draw.rounded_rectangle(
+            [135, 95, 345, 225], radius=14, fill=accent_rgb, outline=(95, 75, 60), width=4
+        )
+        draw.line([135, 160, 345, 160], fill=(95, 75, 60), width=2)
+    else:
+        draw.ellipse([155, 115, 230, 190], outline=accent_rgb, width=8)
+        draw.ellipse([250, 115, 325, 190], outline=accent_rgb, width=8)
+        draw.line([230, 145, 250, 145], fill=accent_rgb, width=6)
 
-    demo_reports = [
+
+def _build_demo_reports(now: datetime) -> List[Dict[str, Any]]:
+    """Assemble synthetic lost and found item payloads for demonstration."""
+    return [
         {
             "payload": ItemCreate(
                 item_type=ItemType.LOST,
@@ -91,7 +98,9 @@ async def seed_demo_data(repo: DataRepository, orchestrator: AgentOrchestrator) 
                 reporter_name="Maya Lin",
                 reporter_email="maya@campus.edu",
             ),
-            "image": _render_demo_png((30, 41, 59), (248, 250, 252), "Lost: AirPods Pro Case", "earbuds"),
+            "image": _render_demo_png(
+                (30, 41, 59), (248, 250, 252), "Lost: AirPods Pro Case", "earbuds"
+            ),
         },
         {
             "payload": ItemCreate(
@@ -109,7 +118,9 @@ async def seed_demo_data(repo: DataRepository, orchestrator: AgentOrchestrator) 
                 reporter_name="Sam Patel",
                 reporter_email="sam@campus.edu",
             ),
-            "image": _render_demo_png((23, 37, 64), (241, 245, 249), "Found: White Earbuds Case", "earbuds"),
+            "image": _render_demo_png(
+                (23, 37, 64), (241, 245, 249), "Found: White Earbuds Case", "earbuds"
+            ),
         },
         {
             "payload": ItemCreate(
@@ -126,7 +137,9 @@ async def seed_demo_data(repo: DataRepository, orchestrator: AgentOrchestrator) 
                 reporter_name="Alex Kim",
                 reporter_email="alex@campus.edu",
             ),
-            "image": _render_demo_png((24, 38, 56), (30, 64, 175), "Lost: Navy HydroFlask", "bottle"),
+            "image": _render_demo_png(
+                (24, 38, 56), (30, 64, 175), "Lost: Navy HydroFlask", "bottle"
+            ),
         },
         {
             "payload": ItemCreate(
@@ -144,7 +157,9 @@ async def seed_demo_data(repo: DataRepository, orchestrator: AgentOrchestrator) 
                 reporter_name="Jordan Lee",
                 reporter_email="jordan@campus.edu",
             ),
-            "image": _render_demo_png((20, 35, 58), (29, 78, 216), "Found: Navy Insulated Bottle", "bottle"),
+            "image": _render_demo_png(
+                (20, 35, 58), (29, 78, 216), "Found: Navy Insulated Bottle", "bottle"
+            ),
         },
         {
             "payload": ItemCreate(
@@ -161,7 +176,9 @@ async def seed_demo_data(repo: DataRepository, orchestrator: AgentOrchestrator) 
                 reporter_name="Priya Nair",
                 reporter_email="priya@campus.edu",
             ),
-            "image": _render_demo_png((34, 34, 46), (30, 30, 36), "Lost: Black Leather Wallet", "wallet"),
+            "image": _render_demo_png(
+                (34, 34, 46), (30, 30, 36), "Lost: Black Leather Wallet", "wallet"
+            ),
         },
         {
             "payload": ItemCreate(
@@ -179,13 +196,19 @@ async def seed_demo_data(repo: DataRepository, orchestrator: AgentOrchestrator) 
                 reporter_name="Chris Wu",
                 reporter_email="chris@campus.edu",
             ),
-            "image": _render_demo_png((40, 32, 28), (180, 110, 48), "Found: Tortoiseshell Sunglasses", "glasses"),
+            "image": _render_demo_png(
+                (40, 32, 28), (180, 110, 48), "Found: Tortoiseshell Sunglasses", "glasses"
+            ),
         },
     ]
 
+
+async def seed_demo_data(repo: DataRepository, orchestrator: AgentOrchestrator) -> Dict[str, int]:
+    """Reset and populate realistic lost/found items through the live multi-agent pipeline."""
+    await repo.clear_all()
     items_created = 0
     matches_created = 0
-    for entry in demo_reports:
+    for entry in _build_demo_reports(datetime.now(timezone.utc)):
         outcome = await orchestrator.submit_report(
             payload=entry["payload"],
             image_bytes=entry["image"],
@@ -195,3 +218,19 @@ async def seed_demo_data(repo: DataRepository, orchestrator: AgentOrchestrator) 
         matches_created += len(outcome["matches"])  # type: ignore[arg-type]
 
     return {"items_created": items_created, "matches_created": matches_created}
+
+
+async def ensure_demo_seeded_if_empty(
+    repo: DataRepository, orchestrator: AgentOrchestrator
+) -> bool:
+    """Idempotently seed demo data on startup only when the repository is empty."""
+    existing = await repo.list_items()
+    if existing:
+        return False
+    counts = await seed_demo_data(repo, orchestrator)
+    logger.info(
+        "Auto-seeded %s demo items and %s candidate matches on empty startup store.",
+        counts["items_created"],
+        counts["matches_created"],
+    )
+    return True

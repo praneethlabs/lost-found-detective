@@ -10,6 +10,20 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  // Real-time local clock & timezone offset for datetime-local inputs
+  const tzOffsetInput = document.getElementById("tz_offset_minutes");
+  const eventTimeInput = document.getElementById("event_time");
+  if (tzOffsetInput) {
+    tzOffsetInput.value = String(new Date().getTimezoneOffset());
+  }
+  if (eventTimeInput && eventTimeInput.dataset.autofillLocal === "true") {
+    const now = new Date();
+    const localIso = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 16);
+    eventTimeInput.value = localIso;
+  }
+
   // Campus zone selector auto-fills default lat/lon coordinates
   const zoneSelect = document.querySelector("[data-zone-select='true']");
   const latInput = document.getElementById("latitude");

@@ -1,10 +1,10 @@
-"""Google Gemini SDK wrapper (`google-genai`) with async offloading and graceful fallback."""
+"""Google Gemini SDK wrapper (`google-genai`) with async offloading, timeouts, and fallback."""
 
 import asyncio
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple, Type, TypeVar
 
 from pydantic import BaseModel, Field
 
@@ -12,13 +12,16 @@ from app.models.item import ExtractedAttributes
 
 logger = logging.getLogger(__name__)
 
+TModel = TypeVar("TModel", bound=BaseModel)
+TReturn = TypeVar("TReturn")
+
 
 class GeminiUnavailableError(RuntimeError):
     """Raised when Gemini API key is absent or a remote call fails."""
 
 
 class IntakeVisionPayload(BaseModel):
-    """Structured JSON schema expected from Gemini vision/reasoning during intake (public attributes only)."""
+    """Structured JSON schema expected from Gemini vision/reasoning during intake."""
 
     attributes: ExtractedAttributes
 
@@ -52,8 +55,18 @@ class VerificationGradePayload(BaseModel):
     feedback: str = Field(max_length=400)
 
 
+def _mime_for_path(path: Path) -> str:
+    """Infer allowed MIME type from a local image file suffix."""
+    suffix = path.suffix.lower()
+    if suffix == ".png":
+        return "image/png"
+    if suffix == ".webp":
+        return "image/webp"
+    return "image/jpeg"
+
+
 class GeminiClient:
-    """Async-safe facade over the `google-genai` SDK."""
+    """Async-safe facade over the `google-genai` SDK for vision, embeddings, and reasoning."""
 
     def __init__(
         self,
@@ -62,6 +75,7 @@ class GeminiClient:
         embedding_model: str = "text-embedding-004",
         timeout_seconds: float = 20.0,
     ) -> None:
+        """Initialize the `google-genai` client when an API key is provided."""
         self._api_key = api_key.strip()
         self._vision_model = vision_model
         self._embedding_model = embedding_model
@@ -82,7 +96,8 @@ class GeminiClient:
         """Return True when a Gemini client and API key are configured."""
         return self._client is not None
 
-    async def _run_sync(self, fn: Any, *args: Any, **kwargs: Any) -> Any:
+    async def _run_sync(self, fn: Callable[..., TReturn], *args: Any, **kwargs: Any) -> TReturn:
+        """Run a blocking SDK call on a worker thread with timeout and fallback conversion."""
         if not self._client:
             raise GeminiUnavailableError("Gemini API key is not configured.")
         try:
@@ -95,11 +110,35 @@ class GeminiClient:
             raise GeminiUnavailableError(str(exc)) from exc
 
     def _image_part(self, image_bytes: Optional[bytes], mime_type: Optional[str]) -> Optional[Any]:
+        """Build a Gemini multimodal Part from raw image bytes."""
         if not image_bytes or not mime_type:
             return None
         from google.genai import types
 
         return types.Part.from_bytes(data=image_bytes, mime_type=mime_type)
+
+    def _generate_structured(
+        self,
+        contents: Any,
+        schema: Type[TModel],
+        temperature: float = 0.2,
+    ) -> TModel:
+        """Invoke Gemini `generate_content` with JSON schema validation."""
+        from google.genai import types
+
+        response = self._client.models.generate_content(  # type: ignore[union-attr]
+            model=self._vision_model,
+            contents=contents,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=schema,
+                temperature=temperature,
+            ),
+        )
+        parsed = getattr(response, "parsed", None)
+        if parsed is not None:
+            return schema.model_validate(parsed)
+        return schema.model_validate_json(response.text)
 
     async def extract_item_intake(
         self,
@@ -110,44 +149,23 @@ class GeminiClient:
         mime_type: Optional[str] = None,
     ) -> IntakeVisionPayload:
         """Use Gemini 2.5 Flash vision + reasoning to extract normalized public attributes only."""
-        from google.genai import types
-
         prompt = (
             "You are an Intake Detective for a campus Lost & Found platform.\n"
-            f"Report type: {item_type}\n"
-            f"Title: {title}\n"
-            f"User description: {description}\n\n"
-            "Task:\n"
-            "Extract ONLY normalized public attributes from the image and description: "
-            "category (one of electronics, wallet_bag, keys, id_card, eyewear, clothing, "
-            "bottle_tumbler, books_notes, jewelry_watch, other), brand, color, material, "
-            "distinguishing_marks (list), visible_text, and a 1-sentence summary.\n"
-            "Do NOT invent or speculate about hidden verification clues.\n"
-            "Return valid JSON matching the schema."
+            f"Report type: {item_type}\nTitle: {title}\nUser description: {description}\n\n"
+            "Extract ONLY normalized public attributes: category (electronics, wallet_bag, keys, "
+            "id_card, eyewear, clothing, bottle_tumbler, books_notes, jewelry_watch, other), "
+            "brand, color, material, distinguishing_marks (list), visible_text, and a 1-sentence summary.\n"
+            "Do NOT invent or speculate about hidden verification clues."
         )
         contents: List[Any] = [prompt]
         part = self._image_part(image_bytes, mime_type)
         if part is not None:
             contents.append(part)
-
-        def _call() -> IntakeVisionPayload:
-            response = self._client.models.generate_content(  # type: ignore[union-attr]
-                model=self._vision_model,
-                contents=contents,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=IntakeVisionPayload,
-                    temperature=0.2,
-                ),
-            )
-            if getattr(response, "parsed", None) is not None:
-                return IntakeVisionPayload.model_validate(response.parsed)
-            return IntakeVisionPayload.model_validate_json(response.text)
-
-        return await self._run_sync(_call)
+        return await self._run_sync(self._generate_structured, contents, IntakeVisionPayload, 0.2)
 
     async def embed_text(self, text: str) -> List[float]:
         """Generate a Gemini text embedding vector."""
+
         def _call() -> List[float]:
             response = self._client.models.embed_content(  # type: ignore[union-attr]
                 model=self._embedding_model,
@@ -168,52 +186,31 @@ class GeminiClient:
         found_image_path: Optional[str] = None,
     ) -> Tuple[float, str]:
         """Compare two candidate items using Gemini multimodal reasoning."""
-        from google.genai import types
-
         prompt = (
-            "You are a Lost & Found Matching Detective. Compare these two reports (one LOST, one FOUND) "
+            "You are a Lost & Found Matching Detective. Compare these two reports (LOST vs FOUND) "
             "and rate how likely they describe the exact same physical item from 0 to 100.\n"
-            "Focus on visual features, brand, color, material, marks, and visible text.\n"
-            f"LOST ITEM: {json.dumps(lost_summary)}\n"
-            f"FOUND ITEM: {json.dumps(found_summary)}\n"
+            f"LOST ITEM: {json.dumps(lost_summary)}\nFOUND ITEM: {json.dumps(found_summary)}\n"
             "Return JSON with similarity_score (0-100) and a concise plain-English explanation."
         )
         contents: List[Any] = [prompt]
-
         for path_str in (lost_image_path, found_image_path):
-            if path_str:
-                p = Path(path_str)
-                if p.is_file():
-                    suffix = p.suffix.lower()
-                    mime = (
-                        "image/png"
-                        if suffix == ".png"
-                        else "image/webp"
-                        if suffix == ".webp"
-                        else "image/jpeg"
-                    )
-                    part = self._image_part(p.read_bytes(), mime)
-                    if part is not None:
-                        contents.append(part)
+            part = self._load_image_part(path_str)
+            if part is not None:
+                contents.append(part)
 
-        def _call() -> VisualMatchPayload:
-            response = self._client.models.generate_content(  # type: ignore[union-attr]
-                model=self._vision_model,
-                contents=contents,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=VisualMatchPayload,
-                    temperature=0.1,
-                ),
-            )
-            if getattr(response, "parsed", None) is not None:
-                parsed = VisualMatchPayload.model_validate(response.parsed)
-            else:
-                parsed = VisualMatchPayload.model_validate_json(response.text)
-            return parsed
-
-        result = await self._run_sync(_call)
+        result: VisualMatchPayload = await self._run_sync(
+            self._generate_structured, contents, VisualMatchPayload, 0.1
+        )
         return float(result.similarity_score), result.explanation
+
+    def _load_image_part(self, path_str: Optional[str]) -> Optional[Any]:
+        """Read a local image path safely and wrap it as a Gemini Part."""
+        if not path_str:
+            return None
+        path = Path(path_str)
+        if not path.is_file():
+            return None
+        return self._image_part(path.read_bytes(), _mime_for_path(path))
 
     async def generate_verification_questions(
         self,
@@ -222,61 +219,28 @@ class GeminiClient:
         private_clues: List[str],
     ) -> VerificationQuestionsPayload:
         """Generate 3 ownership questions from private_clues WITHOUT revealing answers in prompts."""
-        from google.genai import types
-
         prompt = (
-            "You are an Ownership Verification Detective. Generate exactly 3 short questions to test "
+            "You are an Ownership Verification Detective. Generate 3 short questions to test "
             "whether a claimant truly owns this found item.\n"
-            "CRITICAL SECURITY RULE: NEVER reveal or hint at the private clues or answers inside the question prompt.\n"
-            f"Item Title: {item_title}\n"
-            f"Public Description: {item_description}\n"
-            f"Private Verification Clues (DO NOT LEAK): {json.dumps(private_clues)}\n"
+            "CRITICAL SECURITY RULE: NEVER reveal or hint at private clues or answers in prompts.\n"
+            f"Item Title: {item_title}\nPublic Description: {item_description}\n"
+            f"Private Clues (DO NOT LEAK): {json.dumps(private_clues)}\n"
             "For each question provide: prompt, expected_answer, and expected_keywords."
         )
-
-        def _call() -> VerificationQuestionsPayload:
-            response = self._client.models.generate_content(  # type: ignore[union-attr]
-                model=self._vision_model,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=VerificationQuestionsPayload,
-                    temperature=0.2,
-                ),
-            )
-            if getattr(response, "parsed", None) is not None:
-                return VerificationQuestionsPayload.model_validate(response.parsed)
-            return VerificationQuestionsPayload.model_validate_json(response.text)
-
-        return await self._run_sync(_call)
-
-    async def grade_verification_answers(
-        self,
-        qa_pairs: List[Dict[str, Any]],
-    ) -> VerificationGradePayload:
-        """Grade claimant answers against private expected answers."""
-        from google.genai import types
-
-        prompt = (
-            "You are grading an ownership verification quiz. Be fair to minor phrasing differences "
-            "or typos, but strict on factual accuracy (colors, stickers, contents, engravings, brands).\n"
-            "Pass if at least 2 out of 3 answers demonstrate genuine ownership (score >= 66).\n"
-            f"Questions, Expected Answers, and Claimant Answers:\n{json.dumps(qa_pairs)}\n"
-            "Return JSON with passed (bool), score_percent (0-100), and concise feedback without leaking exact expected secrets if failed."
+        return await self._run_sync(
+            self._generate_structured, prompt, VerificationQuestionsPayload, 0.2
         )
 
-        def _call() -> VerificationGradePayload:
-            response = self._client.models.generate_content(  # type: ignore[union-attr]
-                model=self._vision_model,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=VerificationGradePayload,
-                    temperature=0.1,
-                ),
-            )
-            if getattr(response, "parsed", None) is not None:
-                return VerificationGradePayload.model_validate(response.parsed)
-            return VerificationGradePayload.model_validate_json(response.text)
-
-        return await self._run_sync(_call)
+    async def grade_verification_answers(
+        self, qa_pairs: List[Dict[str, Any]]
+    ) -> VerificationGradePayload:
+        """Grade claimant answers against private expected answers."""
+        prompt = (
+            "Grade an ownership verification quiz. Allow minor typos/phrasing differences, "
+            "but verify factual accuracy. Pass if >= 2 of 3 checks match (score >= 66).\n"
+            f"QA Pairs:\n{json.dumps(qa_pairs)}\n"
+            "Return passed, score_percent (0-100), and concise feedback without leaking secrets."
+        )
+        return await self._run_sync(
+            self._generate_structured, prompt, VerificationGradePayload, 0.1
+        )

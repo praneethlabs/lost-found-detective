@@ -115,7 +115,9 @@ class FirestoreRepository(DataRepository):
             return None
         return MatchRecord.model_validate(snap.to_dict())
 
-    async def get_match_by_pair(self, lost_item_id: str, found_item_id: str) -> Optional[MatchRecord]:
+    async def get_match_by_pair(
+        self, lost_item_id: str, found_item_id: str
+    ) -> Optional[MatchRecord]:
         query = (
             self._col("matches")
             .where("lost_item_id", "==", lost_item_id)
@@ -174,7 +176,10 @@ class FirestoreRepository(DataRepository):
         return RecoveryPlan.model_validate(snap.to_dict())
 
     async def list_recoveries(self) -> List[RecoveryPlan]:
-        docs = [RecoveryPlan.model_validate(doc.to_dict()) async for doc in self._col("recoveries").stream()]
+        docs = [
+            RecoveryPlan.model_validate(doc.to_dict())
+            async for doc in self._col("recoveries").stream()
+        ]
         docs.sort(key=lambda r: r.created_at, reverse=True)
         return docs
 
@@ -216,7 +221,10 @@ class FirestoreRepository(DataRepository):
         return entry
 
     async def list_logs(self, limit: int = 100) -> List[AgentLogEntry]:
-        docs = [AgentLogEntry.model_validate(doc.to_dict()) async for doc in self._col("agent_logs").stream()]
+        docs = [
+            AgentLogEntry.model_validate(doc.to_dict())
+            async for doc in self._col("agent_logs").stream()
+        ]
         docs.sort(key=lambda e: e.created_at, reverse=True)
         return docs[:limit]
 

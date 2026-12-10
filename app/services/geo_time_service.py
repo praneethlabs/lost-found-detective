@@ -4,7 +4,7 @@ import math
 from datetime import datetime, timezone
 from typing import Optional, Tuple
 
-from app.constants import CAMPUS_ZONES
+from app.constants import CAMPUS_ZONES, DEFAULT_ZONE_KEY, MAX_TIME_SKEW_SECONDS
 
 EARTH_RADIUS_KM = 6371.0
 
@@ -22,7 +22,7 @@ def resolve_coordinates(
     """Use explicit coordinates when provided, else fall back to campus zone centroid."""
     if latitude is not None and longitude is not None:
         return float(latitude), float(longitude)
-    zone = CAMPUS_ZONES.get(campus_zone, CAMPUS_ZONES["student_union"])
+    zone = CAMPUS_ZONES.get(campus_zone, CAMPUS_ZONES[DEFAULT_ZONE_KEY])
     return float(zone["lat"]), float(zone["lon"])  # type: ignore[arg-type]
 
 
@@ -33,10 +33,7 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     d_phi = math.radians(lat2 - lat1)
     d_lambda = math.radians(lon2 - lon1)
 
-    a = (
-        math.sin(d_phi / 2.0) ** 2
-        + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2.0) ** 2
-    )
+    a = math.sin(d_phi / 2.0) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2.0) ** 2
     c = 2.0 * math.atan2(math.sqrt(a), math.sqrt(1.0 - a))
     return round(EARTH_RADIUS_KM * c, 4)
 
@@ -77,8 +74,8 @@ def is_valid_time_window(
     lost_utc = ensure_utc(lost_time)
     found_utc = ensure_utc(found_time)
     delta_seconds = (found_utc - lost_utc).total_seconds()
-    # Allow tiny 15-minute clock skew / reporting rounding tolerance, reject clearly before lost
-    if delta_seconds < -900:
+    # Allow small clock skew / reporting rounding tolerance, reject clearly before lost
+    if delta_seconds < -MAX_TIME_SKEW_SECONDS:
         return False
     return delta_seconds <= max_window_days * 86400
 

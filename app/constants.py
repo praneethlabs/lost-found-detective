@@ -5,6 +5,24 @@ from typing import Dict, List, Set, Tuple
 APP_TITLE = "Lost & Found Detective"
 APP_VERSION = "1.0.0"
 
+# Status & operational messages
+GEMINI_STATUS_CONNECTED = "Gemini: connected"
+GEMINI_STATUS_OFFLINE = "Gemini: offline (rule-based matching)"
+RATE_LIMIT_EXCEEDED_MSG = "Rate limit exceeded. Please wait before retrying."
+DEFAULT_ZONE_KEY = "student_union"
+FALLBACK_EMBEDDING_KEY = "deterministic-fallback-v1"
+MAX_AGENT_LOG_ENTRIES = 500
+MAX_TIME_SKEW_SECONDS = 900
+PICKUP_SLOT_LEAD_HOURS = 2
+PICKUP_SLOT_DURATION_HOURS = 1
+MIN_VERIFICATION_CLUES = 1
+MAX_VERIFICATION_CLUES = 2
+MIN_PASS_MATCH_COUNT = 2
+MIN_PASS_SCORE_PERCENT = 60.0
+MIN_SINGLE_CHECK_PASS_SCORE = 40.0
+DEFAULT_LOG_LIMIT = 100
+MAX_LOG_LIMIT = 250
+
 # Allowed image formats and upload constraints
 ALLOWED_IMAGE_MIME_TYPES: Set[str] = {
     "image/jpeg",
@@ -108,16 +126,71 @@ CAMPUS_ZONES: Dict[str, Dict[str, object]] = {
     },
 }
 
-DEFAULT_PICKUP_SLOTS: List[str] = [
-    "Today 16:00 - 17:00",
-    "Tomorrow 10:00 - 11:00",
-    "Tomorrow 14:00 - 15:00",
-]
+# Brand normalization aliases so model names match parent brands
+BRAND_ALIASES: Dict[str, str] = {
+    "apple": "Apple",
+    "macbook": "Apple",
+    "iphone": "Apple",
+    "ipad": "Apple",
+    "airpods": "Apple",
+    "samsung": "Samsung",
+    "galaxy": "Samsung",
+    "sony": "Sony",
+    "bose": "Bose",
+    "dell": "Dell",
+    "hp": "HP",
+    "lenovo": "Lenovo",
+    "hydroflask": "HydroFlask",
+    "hydro flask": "HydroFlask",
+    "yeti": "Yeti",
+    "nalgene": "Nalgene",
+    "ray-ban": "Ray-Ban",
+    "oakley": "Oakley",
+    "herschel": "Herschel",
+    "patagonia": "Patagonia",
+    "north face": "North Face",
+    "nike": "Nike",
+    "adidas": "Adidas",
+    "fjallraven": "Fjallraven",
+    "tile": "Tile",
+    "anker": "Anker",
+    "logitech": "Logitech",
+    "nintendo": "Nintendo",
+    "kindle": "Amazon",
+    "pixel": "Google",
+    "casio": "Casio",
+    "seiko": "Seiko",
+}
 
 # Rule-based fallback keywords for offline/degraded mode
 CATEGORY_KEYWORDS: Dict[str, Tuple[str, ...]] = {
-    "electronics": ("laptop", "macbook", "phone", "iphone", "pixel", "ipad", "tablet", "airpods", "earbuds", "headphones", "charger", "camera", "kindle", "usb"),
-    "wallet_bag": ("wallet", "purse", "backpack", "bag", "tote", "satchel", "pouch", "cardholder", "luggage"),
+    "electronics": (
+        "laptop",
+        "macbook",
+        "phone",
+        "iphone",
+        "pixel",
+        "ipad",
+        "tablet",
+        "airpods",
+        "earbuds",
+        "headphones",
+        "charger",
+        "camera",
+        "kindle",
+        "usb",
+    ),
+    "wallet_bag": (
+        "wallet",
+        "purse",
+        "backpack",
+        "bag",
+        "tote",
+        "satchel",
+        "pouch",
+        "cardholder",
+        "luggage",
+    ),
     "keys": ("key", "keys", "keychain", "fob", "lanyard", "carabiner"),
     "id_card": ("id", "badge", "passport", "license", "student card", "access card"),
     "eyewear": ("glasses", "sunglasses", "spectacles", "ray-ban", "case"),
@@ -128,17 +201,73 @@ CATEGORY_KEYWORDS: Dict[str, Tuple[str, ...]] = {
 }
 
 COMMON_COLORS: Tuple[str, ...] = (
-    "black", "white", "silver", "gray", "grey", "blue", "navy", "red",
-    "green", "olive", "yellow", "gold", "pink", "purple", "brown", "tan", "orange", "teal",
+    "black",
+    "white",
+    "silver",
+    "gray",
+    "grey",
+    "blue",
+    "navy",
+    "red",
+    "green",
+    "olive",
+    "yellow",
+    "gold",
+    "pink",
+    "purple",
+    "brown",
+    "tan",
+    "orange",
+    "teal",
 )
 
 COMMON_MATERIALS: Tuple[str, ...] = (
-    "leather", "metal", "aluminum", "stainless steel", "plastic", "fabric",
-    "canvas", "nylon", "silicone", "glass", "wood", "cotton", "denim",
+    "leather",
+    "metal",
+    "aluminum",
+    "stainless steel",
+    "plastic",
+    "fabric",
+    "canvas",
+    "nylon",
+    "silicone",
+    "glass",
+    "wood",
+    "cotton",
+    "denim",
 )
 
 STOPWORDS: Set[str] = {
-    "a", "an", "the", "and", "or", "but", "in", "on", "at", "to", "for", "of",
-    "with", "by", "from", "is", "was", "it", "my", "i", "near", "around", "very",
-    "this", "that", "has", "have", "had", "there", "left", "lost", "found",
+    "a",
+    "an",
+    "the",
+    "and",
+    "or",
+    "but",
+    "in",
+    "on",
+    "at",
+    "to",
+    "for",
+    "of",
+    "with",
+    "by",
+    "from",
+    "is",
+    "was",
+    "it",
+    "my",
+    "i",
+    "near",
+    "around",
+    "very",
+    "this",
+    "that",
+    "has",
+    "have",
+    "had",
+    "there",
+    "left",
+    "lost",
+    "found",
 }

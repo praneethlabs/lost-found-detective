@@ -3,7 +3,7 @@
 
 {% block content %}
 <section aria-labelledby="verify-heading">
-  <div class="page-header">
+  <header class="page-header">
     <div>
       <h1 id="verify-heading">Ownership Verification &amp; Recovery</h1>
       <p class="lead">
@@ -12,12 +12,12 @@
       </p>
     </div>
     <a href="/matches" class="btn btn-outline">Back to Matches</a>
-  </div>
+  </header>
 
   <ol class="lifecycle-stepper" aria-label="Recovery lifecycle status">
     {% set states = ['reported', 'matched', 'verifying', 'verified', 'handed_over', 'closed'] %}
     {% for st in states %}
-      <li class="step-item {% if match.status.value == st %}is-current{% endif %}">
+      <li class="step-item {% if match.status.value == st %}is-current{% endif %}" {% if match.status.value == st %}aria-current="step"{% endif %}>
         {{ st.replace('_', ' ') | title }}
       </li>
     {% endfor %}
@@ -25,15 +25,15 @@
 
   {% if not verification.passed %}
     <section class="panel" aria-labelledby="quiz-heading">
-      <div class="panel-header">
+      <header class="panel-header">
         <h2 id="quiz-heading">3-Question Ownership Challenge</h2>
         <span class="pill {% if verification.locked %}pill-danger{% else %}pill-neutral{% endif %}">
           Attempts remaining: {{ verification.attempts_remaining }} / {{ verification.max_attempts }}
         </span>
-      </div>
+      </header>
 
       <p class="field-help">
-        Questions are generated from private hidden details captured by the Intake Agent without revealing the answers.
+        Questions are generated from private verification clues stored on the server without revealing answers.
       </p>
 
       {% if verification.last_feedback %}
@@ -48,28 +48,32 @@
         </div>
       {% else %}
         <form action="/matches/{{ match.id }}/verify" method="post" class="styled-form">
-          <div class="form-field">
-            <label for="claimant_email">Claimant Email (optional)</label>
-            <input
-              id="claimant_email"
-              name="claimant_email"
-              type="email"
-              value="{{ match.lost_item.reporter_email }}"
-            />
-          </div>
-
-          {% for q in verification.questions %}
+          <fieldset class="form-fieldset">
+            <legend>Claimant Ownership Answers</legend>
             <div class="form-field">
-              <label for="answer_{{ loop.index }}">Question {{ loop.index }}: {{ q.prompt }}</label>
+              <label for="claimant_email">Claimant Email (optional)</label>
               <input
-                id="answer_{{ loop.index }}"
-                name="answer_{{ loop.index }}"
-                type="text"
-                required
-                placeholder="Enter your answer..."
+                id="claimant_email"
+                name="claimant_email"
+                type="email"
+                value="{{ match.lost_item.reporter_email }}"
               />
             </div>
-          {% endfor %}
+
+            {% for q in verification.questions %}
+              <div class="form-field">
+                <label for="answer_{{ loop.index }}">Question {{ loop.index }}: {{ q.prompt }}</label>
+                <input
+                  id="answer_{{ loop.index }}"
+                  name="answer_{{ loop.index }}"
+                  type="text"
+                  required
+                  aria-required="true"
+                  placeholder="Enter your answer..."
+                />
+              </div>
+            {% endfor %}
+          </fieldset>
 
           <div class="form-actions">
             <button type="submit" class="btn btn-primary">Submit Verification Answers</button>
@@ -81,10 +85,10 @@
 
   {% if recovery %}
     <section class="panel recovery-panel" aria-labelledby="recovery-heading">
-      <div class="panel-header">
+      <header class="panel-header">
         <h2 id="recovery-heading">Recovery Coordinator Plan</h2>
         <span class="status-badge status-{{ recovery.status.value }}">{{ recovery.status.value.replace('_', ' ') }}</span>
-      </div>
+      </header>
 
       <dl class="attr-list recovery-details">
         <div><dt>Proposed Pickup Point</dt><dd>{{ recovery.pickup_point }}</dd></div>
@@ -92,6 +96,25 @@
         <div><dt>Handover Verification Code</dt><dd><code>{{ recovery.handover_code }}</code></dd></div>
         <div><dt>Instructions</dt><dd>{{ recovery.instructions }}</dd></div>
       </dl>
+
+      <div class="form-actions">
+        <a
+          href="{{ build_google_maps_url(match.found_item.latitude, match.found_item.longitude, recovery.pickup_point) }}"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-outline"
+        >
+          Open in Google Maps
+        </a>
+        <a
+          href="{{ build_recovery_calendar_url(recovery, match.lost_item.title) }}"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-outline"
+        >
+          Add to Google Calendar
+        </a>
+      </div>
 
       {% if recovery.status.value != 'closed' %}
         <div class="form-actions">

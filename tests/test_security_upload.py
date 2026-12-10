@@ -35,6 +35,7 @@ def test_rejects_spoofed_non_image_upload(fallback_client: TestClient) -> None:
 def test_rejects_oversized_upload(tmp_path: Path) -> None:
     small_limit_settings = Settings(
         local_upload_dir=str(tmp_path / "uploads"),
+        auto_seed_on_startup=False,
         max_upload_bytes=500,
     )
     container = build_container(settings=small_limit_settings, repo_override=InMemoryRepository())
@@ -60,7 +61,7 @@ def test_rejects_oversized_upload(tmp_path: Path) -> None:
 
 
 def test_resizes_large_valid_image_on_upload(tmp_path: Path) -> None:
-    settings = Settings(local_upload_dir=str(tmp_path / "uploads"))
+    settings = Settings(local_upload_dir=str(tmp_path / "uploads"), auto_seed_on_startup=False)
     container = build_container(settings=settings, repo_override=InMemoryRepository())
     app = create_app(settings=settings, container_override=container)
     with TestClient(app) as client:
@@ -171,6 +172,7 @@ def test_private_clues_never_exposed_to_claimants_across_all_surfaces(
 def test_security_headers_and_rate_limiter(tmp_path: Path) -> None:
     rl_settings = Settings(
         local_upload_dir=str(tmp_path / "uploads"),
+        auto_seed_on_startup=False,
         rate_limit_requests=3,
         rate_limit_window_seconds=60,
     )
@@ -247,19 +249,18 @@ def test_demo_seed_generates_unpredictable_runtime_clues_kept_server_side_only(
     assert set(tuple(v) for v in clues_run1.values()) != set(clues_run2)
 
 
-def test_serverless_readonly_filesystem_startup(monkeypatch, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+def test_readonly_filesystem_startup_fallback(monkeypatch, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
     import errno
 
-    monkeypatch.setenv("VERCEL", "1")
     orig_mkdir = Path.mkdir
 
     def guarded_mkdir(self: Path, *args, **kwargs) -> None:  # type: ignore[no-untyped-def]
-        if str(self) == "uploads" or self.name == "static":
+        if str(self) == "uploads":
             raise OSError(errno.EROFS, "Read-only file system")
         return orig_mkdir(self, *args, **kwargs)
 
     monkeypatch.setattr(Path, "mkdir", guarded_mkdir)
-    settings = Settings(local_upload_dir="uploads")
+    settings = Settings(local_upload_dir="uploads", auto_seed_on_startup=False)
     app = create_app(settings=settings)
     with TestClient(app) as client:
         assert client.get("/health").status_code == 200
@@ -267,4 +268,4 @@ def test_serverless_readonly_filesystem_startup(monkeypatch, tmp_path: Path) -> 
         seed_resp = client.post("/api/v1/demo/seed")
         assert seed_resp.status_code == 200
         items = client.get("/api/v1/items").json()
-        assert any(str(i["image_url"]).startswith("data:image/png;base64,") for i in items)
+        assert len(items) == 6

@@ -96,7 +96,9 @@ class ItemCreate(BaseModel):
             raise ValueError("Please provide at most 2 private verification clues.")
         for clue in cleaned:
             if len(clue) < 3 or len(clue) > 200:
-                raise ValueError("Each private verification clue must be between 3 and 200 characters.")
+                raise ValueError(
+                    "Each private verification clue must be between 3 and 200 characters."
+                )
         return cleaned
 
     @field_validator("campus_zone")
@@ -156,7 +158,9 @@ class ItemInternal(BaseModel):
             title=self.title,
             description=self.description,
             campus_zone=self.campus_zone,
-            campus_zone_label=str(CAMPUS_ZONES.get(self.campus_zone, {}).get("label", self.campus_zone)),
+            campus_zone_label=str(
+                CAMPUS_ZONES.get(self.campus_zone, {}).get("label", self.campus_zone)
+            ),
             location_detail=self.location_detail,
             latitude=self.latitude,
             longitude=self.longitude,

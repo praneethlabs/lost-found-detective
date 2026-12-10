@@ -14,6 +14,7 @@ class NotificationAgent:
     """Single-responsibility agent notifying both owner and finder across workflow milestones."""
 
     def __init__(self, repo: DataRepository, email_notifier: EmailNotifier) -> None:
+        """Initialize NotificationAgent with repository and pluggable EmailNotifier."""
         self._repo = repo
         self._email = email_notifier
 
@@ -24,37 +25,25 @@ class NotificationAgent:
         found_item: ItemInternal,
     ) -> List[NotificationRecord]:
         """Notify both owner and finder when a candidate match exceeds the confidence threshold."""
-        notifications: List[NotificationRecord] = []
-
+        score = f"{match.confidence_score:.0f}%"
         owner_msg = (
             f"A found item ('{found_item.title}') matched your lost report '{lost_item.title}' "
-            f"with {match.confidence_score:.0f}% confidence. Complete ownership verification to unlock pickup."
+            f"with {score} confidence. Complete ownership verification to unlock pickup."
         )
         finder_msg = (
             f"Your found submission ('{found_item.title}') matched a lost report ('{lost_item.title}') "
-            f"at {match.confidence_score:.0f}% confidence. The claimant is being verified."
+            f"at {score} confidence. The claimant is being verified."
         )
-
-        owner_notif = await self._dispatch(
-            recipient_email=lost_item.reporter_email,
-            role="owner",
-            ntype=NotificationType.MATCH_FOUND,
-            title=f"Potential match found ({match.confidence_score:.0f}%)",
-            message=owner_msg,
+        return await self._notify_pair(
+            lost_item=lost_item,
+            found_item=found_item,
             match_id=match.id,
-            item_id=lost_item.id,
-        )
-        finder_notif = await self._dispatch(
-            recipient_email=found_item.reporter_email,
-            role="finder",
             ntype=NotificationType.MATCH_FOUND,
-            title=f"Match detected for found item ({match.confidence_score:.0f}%)",
-            message=finder_msg,
-            match_id=match.id,
-            item_id=found_item.id,
+            owner_title=f"Potential match found ({score})",
+            owner_msg=owner_msg,
+            finder_title=f"Match detected for found item ({score})",
+            finder_msg=finder_msg,
         )
-        notifications.extend([owner_notif, finder_notif])
-        return notifications
 
     async def notify_verification_outcome(
         self,
@@ -65,44 +54,30 @@ class NotificationAgent:
         locked: bool,
     ) -> List[NotificationRecord]:
         """Notify owner and finder after ownership quiz grading."""
-        notifications: List[NotificationRecord] = []
         if passed:
-            notifications.append(
-                await self._dispatch(
-                    recipient_email=lost_item.reporter_email,
-                    role="owner",
-                    ntype=NotificationType.VERIFICATION_PASSED,
-                    title="Ownership verified",
-                    message=f"Your ownership of '{lost_item.title}' is verified. Pickup details are ready.",
-                    match_id=match.id,
-                    item_id=lost_item.id,
-                )
+            return await self._notify_pair(
+                lost_item=lost_item,
+                found_item=found_item,
+                match_id=match.id,
+                ntype=NotificationType.VERIFICATION_PASSED,
+                owner_title="Ownership verified",
+                owner_msg=f"Your ownership of '{lost_item.title}' is verified. Pickup details are ready.",
+                finder_title="Claimant passed ownership verification",
+                finder_msg=f"The owner of '{found_item.title}' passed verification. Recovery coordination has started.",
             )
-            notifications.append(
-                await self._dispatch(
-                    recipient_email=found_item.reporter_email,
-                    role="finder",
-                    ntype=NotificationType.VERIFICATION_PASSED,
-                    title="Claimant passed ownership verification",
-                    message=f"The owner of '{found_item.title}' passed verification. Recovery coordination has started.",
-                    match_id=match.id,
-                    item_id=found_item.id,
-                )
-            )
-        else:
-            status_note = "Claim is now locked after max attempts." if locked else "Additional attempts remain."
-            notifications.append(
-                await self._dispatch(
-                    recipient_email=lost_item.reporter_email,
-                    role="owner",
-                    ntype=NotificationType.VERIFICATION_FAILED,
-                    title="Verification attempt unsuccessful",
-                    message=f"Verification failed for '{lost_item.title}'. {status_note}",
-                    match_id=match.id,
-                    item_id=lost_item.id,
-                )
-            )
-        return notifications
+        status_note = (
+            "Claim is now locked after max attempts." if locked else "Additional attempts remain."
+        )
+        failed_notif = await self._dispatch(
+            recipient_email=lost_item.reporter_email,
+            role="owner",
+            ntype=NotificationType.VERIFICATION_FAILED,
+            title="Verification attempt unsuccessful",
+            message=f"Verification failed for '{lost_item.title}'. {status_note}",
+            match_id=match.id,
+            item_id=lost_item.id,
+        )
+        return [failed_notif]
 
     async def notify_recovery_scheduled(
         self,
@@ -115,25 +90,16 @@ class NotificationAgent:
             f"Pickup scheduled at {plan.pickup_point} ({plan.pickup_slot}). "
             f"Handover code: {plan.handover_code}."
         )
-        owner_n = await self._dispatch(
-            recipient_email=lost_item.reporter_email,
-            role="owner",
-            ntype=NotificationType.RECOVERY_SCHEDULED,
-            title="Pickup point & slot proposed",
-            message=msg,
+        return await self._notify_pair(
+            lost_item=lost_item,
+            found_item=found_item,
             match_id=plan.match_id,
-            item_id=lost_item.id,
-        )
-        finder_n = await self._dispatch(
-            recipient_email=found_item.reporter_email,
-            role="finder",
             ntype=NotificationType.RECOVERY_SCHEDULED,
-            title="Handover point & slot proposed",
-            message=msg,
-            match_id=plan.match_id,
-            item_id=found_item.id,
+            owner_title="Pickup point & slot proposed",
+            owner_msg=msg,
+            finder_title="Handover point & slot proposed",
+            finder_msg=msg,
         )
-        return [owner_n, finder_n]
 
     async def notify_recovery_closed(
         self,
@@ -146,22 +112,45 @@ class NotificationAgent:
             f"Recovery completed for '{lost_item.title}' at {plan.pickup_point}. "
             "Both lost and found reports are now closed."
         )
+        return await self._notify_pair(
+            lost_item=lost_item,
+            found_item=found_item,
+            match_id=plan.match_id,
+            ntype=NotificationType.ITEM_CLOSED,
+            owner_title="Item recovered & report closed",
+            owner_msg=msg,
+            finder_title="Handover complete & report closed",
+            finder_msg=msg,
+        )
+
+    async def _notify_pair(
+        self,
+        lost_item: ItemInternal,
+        found_item: ItemInternal,
+        match_id: str,
+        ntype: NotificationType,
+        owner_title: str,
+        owner_msg: str,
+        finder_title: str,
+        finder_msg: str,
+    ) -> List[NotificationRecord]:
+        """Dispatch symmetric notifications to both the lost-item owner and finder."""
         owner_n = await self._dispatch(
             recipient_email=lost_item.reporter_email,
             role="owner",
-            ntype=NotificationType.ITEM_CLOSED,
-            title="Item recovered & report closed",
-            message=msg,
-            match_id=plan.match_id,
+            ntype=ntype,
+            title=owner_title,
+            message=owner_msg,
+            match_id=match_id,
             item_id=lost_item.id,
         )
         finder_n = await self._dispatch(
             recipient_email=found_item.reporter_email,
             role="finder",
-            ntype=NotificationType.ITEM_CLOSED,
-            title="Handover complete & report closed",
-            message=msg,
-            match_id=plan.match_id,
+            ntype=ntype,
+            title=finder_title,
+            message=finder_msg,
+            match_id=match_id,
             item_id=found_item.id,
         )
         return [owner_n, finder_n]
@@ -176,6 +165,7 @@ class NotificationAgent:
         match_id: str,
         item_id: str,
     ) -> NotificationRecord:
+        """Send email via EmailNotifier and persist in-app NotificationRecord."""
         email_ok = await self._email.send_email(
             recipient=recipient_email,
             subject=f"[Lost & Found Detective] {title}",
