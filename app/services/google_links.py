@@ -2,7 +2,7 @@
 
 import re
 from datetime import datetime, timedelta, timezone
-from typing import Optional, Tuple
+from typing import Dict, Optional, Tuple
 from urllib.parse import urlencode
 
 from app.models.recovery import RecoveryPlan
@@ -17,7 +17,7 @@ def build_google_maps_url(
 ) -> str:
     """Build a key-free Google Maps URL pointing to the reported coordinates."""
     query = f"{latitude:.6f},{longitude:.6f}"
-    params: dict[str, str] = {"api": "1", "query": query}
+    params: Dict[str, str] = {"api": "1", "query": query}
     if label:
         params["query_place_id"] = ""
         params.pop("query_place_id", None)

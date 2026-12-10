@@ -1,7 +1,7 @@
 """Verification Agent: generates 3 non-spoiling ownership questions and grades claimant attempts."""
 
 import re
-from typing import List, Optional, Tuple
+from typing import List, Optional, Set, Tuple
 
 from app.constants import (
     CAMPUS_ZONES,
@@ -319,7 +319,7 @@ class VerificationAgent:
         question_scores: List[float] = []
         matched_count = 0
         matched_private = 0
-        used_indices: set[int] = set()
+        used_indices: Set[int] = set()
 
         for idx, (q, ans) in enumerate(zip(questions, answers)):
             q_score = self._score_single_answer(ans, q.expected_answer, q.expected_keywords)
@@ -350,7 +350,7 @@ class VerificationAgent:
         answer: str,
         base_score: float,
         clues: List[str],
-        used_indices: set[int],
+        used_indices: Set[int],
         is_first: bool,
     ) -> Tuple[float, int]:
         """Check answer against unused private clues for order-independent verification."""

@@ -3,7 +3,7 @@
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import AsyncIterator, Dict
+from typing import AsyncIterator, Dict, Optional
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
@@ -24,8 +24,8 @@ logger = logging.getLogger(__name__)
 
 
 def create_app(
-    settings: Settings | None = None,
-    container_override: AppContainer | None = None,
+    settings: Optional[Settings] = None,
+    container_override: Optional[AppContainer] = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application, middleware, routes, and startup lifecycle."""
     configure_logging()
