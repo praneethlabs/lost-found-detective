@@ -196,3 +196,75 @@ def test_firestore_flag_without_credentials_falls_back_to_in_memory(tmp_path: Pa
     )
     container = build_container(settings=fs_settings)
     assert container.repo.backend_name == "in-memory"
+
+
+def test_demo_seed_generates_unpredictable_runtime_clues_kept_server_side_only(
+    fallback_client: TestClient,
+) -> None:
+    import asyncio
+
+    # Run 1
+    assert fallback_client.post("/api/v1/demo/seed").status_code == 200
+    repo = fallback_client.app.state.container.repo  # type: ignore[attr-defined]
+    found_items = asyncio.run(repo.list_items())
+    clues_run1 = {
+        i.id: asyncio.run(repo.get_private_clues(i.id))
+        for i in found_items
+        if i.item_type.value == "found"
+    }
+    assert all(len(c) == 2 for c in clues_run1.values())
+
+    # Verify none of the runtime-generated clues appear in any API or HTML response
+    all_secret_tokens = [clue for clues in clues_run1.values() for clue in clues]
+    matches = fallback_client.get("/api/v1/matches").json()
+    public_surfaces = [
+        fallback_client.get("/api/v1/items").text,
+        fallback_client.get("/api/v1/matches").text,
+        fallback_client.get("/api/v1/notifications").text,
+        fallback_client.get("/api/v1/agent-logs").text,
+        fallback_client.get("/").text,
+        fallback_client.get("/my-items").text,
+        fallback_client.get("/matches").text,
+        fallback_client.get("/notifications").text,
+        fallback_client.get("/agent-log").text,
+    ]
+    for m in matches:
+        public_surfaces.append(fallback_client.get(f"/api/v1/matches/{m['id']}/verification").text)
+        public_surfaces.append(fallback_client.get(f"/matches/{m['id']}/verify").text)
+
+    for secret in all_secret_tokens:
+        for surface in public_surfaces:
+            assert secret not in surface
+
+    # Run 2: clues must be regenerated unpredictably at runtime
+    assert fallback_client.post("/api/v1/demo/seed").status_code == 200
+    found_items_2 = asyncio.run(repo.list_items())
+    clues_run2 = [
+        tuple(asyncio.run(repo.get_private_clues(i.id)))
+        for i in found_items_2
+        if i.item_type.value == "found"
+    ]
+    assert set(tuple(v) for v in clues_run1.values()) != set(clues_run2)
+
+
+def test_serverless_readonly_filesystem_startup(monkeypatch, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    import errno
+
+    monkeypatch.setenv("VERCEL", "1")
+    orig_mkdir = Path.mkdir
+
+    def guarded_mkdir(self: Path, *args, **kwargs) -> None:  # type: ignore[no-untyped-def]
+        if str(self) == "uploads" or self.name == "static":
+            raise OSError(errno.EROFS, "Read-only file system")
+        return orig_mkdir(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "mkdir", guarded_mkdir)
+    settings = Settings(local_upload_dir="uploads")
+    app = create_app(settings=settings)
+    with TestClient(app) as client:
+        assert client.get("/health").status_code == 200
+        assert client.get("/").status_code == 200
+        seed_resp = client.post("/api/v1/demo/seed")
+        assert seed_resp.status_code == 200
+        items = client.get("/api/v1/items").json()
+        assert any(str(i["image_url"]).startswith("data:image/png;base64,") for i in items)

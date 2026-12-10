@@ -1,14 +1,39 @@
-"""Demo dataset generator with lightweight Pillow-rendered item photos."""
+"""Demo dataset generator with lightweight Pillow-rendered item photos and unpredictable runtime clues."""
 
 import io
+import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Dict, Tuple
+from typing import Dict, List, Tuple
 
 from PIL import Image, ImageDraw
 
 from app.agents.orchestrator import AgentOrchestrator
 from app.models.item import ItemCreate, ItemType
 from app.repositories.base import DataRepository
+
+_MOTIF_POOL = (
+    "comet decal",
+    "pine tree emblem",
+    "geometric hexagon mark",
+    "compass rose stamp",
+    "wave pattern tag",
+    "mountain crest badge",
+)
+_COLOR_POOL = ("cobalt", "amber", "emerald", "crimson", "slate", "ochre")
+_SURFACE_POOL = ("inside lid", "underneath base", "inner seam", "back corner", "interior lining")
+
+
+def _generate_runtime_demo_clues() -> List[str]:
+    """Generate unpredictable private verification clues at runtime (never hardcoded in repo)."""
+    color = secrets.choice(_COLOR_POOL)
+    motif = secrets.choice(_MOTIF_POOL)
+    surface = secrets.choice(_SURFACE_POOL)
+    tag_code = f"K{secrets.token_hex(2).upper()}"
+    pin_code = f"R{secrets.token_hex(2).upper()}"
+    return [
+        f"{color} {motif} located on {surface}",
+        f"Custom tag code {tag_code} paired with mark {pin_code}",
+    ]
 
 
 def _render_demo_png(
@@ -76,10 +101,7 @@ async def seed_demo_data(repo: DataRepository, orchestrator: AgentOrchestrator) 
                     "Found a white Apple wireless earbuds charging case on a desk at Main Library "
                     "with minor scuffing on the back hinge. Turned in to the library desk."
                 ),
-                private_verification_clues=[
-                    "Orange fox sticker inside the charging lid",
-                    "Small engraved initials ML on the bottom",
-                ],
+                private_verification_clues=_generate_runtime_demo_clues(),
                 category_hint="electronics",
                 campus_zone="main_library",
                 location_detail="2nd Floor Carrel B-14",
@@ -114,10 +136,7 @@ async def seed_demo_data(repo: DataRepository, orchestrator: AgentOrchestrator) 
                     "Picked up a navy blue HydroFlask stainless steel water bottle with a black cap "
                     "along the walkway between Science Quad and Main Library."
                 ),
-                private_verification_clues=[
-                    "NASA Mars rover decal near the base",
-                    "Small dent on the bottom rim",
-                ],
+                private_verification_clues=_generate_runtime_demo_clues(),
                 category_hint="bottle_tumbler",
                 campus_zone="main_library",
                 location_detail="West Walkway Bench",
@@ -152,10 +171,7 @@ async def seed_demo_data(repo: DataRepository, orchestrator: AgentOrchestrator) 
                     "Found classic brown tortoiseshell Ray-Ban sunglasses on a bench at the Campus Transit "
                     "Shuttle Plaza."
                 ),
-                private_verification_clues=[
-                    "Gold initials CW etched on right temple arm",
-                    "Blue microfiber cleaning cloth folded inside",
-                ],
+                private_verification_clues=_generate_runtime_demo_clues(),
                 category_hint="eyewear",
                 campus_zone="transit_plaza",
                 location_detail="Shuttle Stop B",

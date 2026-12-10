@@ -183,7 +183,7 @@ async def test_graceful_degradation_when_gemini_fails(tmp_path: Path) -> None:
             item_type=ItemType.FOUND,
             title="Navy HydroFlask 32oz Bottle",
             description="Found navy stainless steel HydroFlask bottle with Mars sticker at library.",
-            private_verification_clues=["Mars rover sticker near base", "Dent on bottom rim"],
+            private_verification_clues=["Mountain peak sticker near base", "Dent on bottom rim"],
             campus_zone="main_library",
             event_time=now - timedelta(hours=1),
             reporter_name="Jordan",

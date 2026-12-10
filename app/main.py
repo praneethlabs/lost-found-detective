@@ -14,6 +14,7 @@ from app.middleware.rate_limit import RateLimitMiddleware
 from app.middleware.security import SecurityHeadersMiddleware
 from app.routers.api import router as api_router
 from app.routers.pages import router as pages_router
+from app.services.image_service import resolve_writable_upload_dir
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -26,9 +27,7 @@ def create_app(
     cfg = settings or get_settings()
     container = container_override or build_container(cfg)
 
-    upload_dir = Path(cfg.local_upload_dir)
-    upload_dir.mkdir(parents=True, exist_ok=True)
-    STATIC_DIR.mkdir(parents=True, exist_ok=True)
+    upload_dir = resolve_writable_upload_dir(cfg.local_upload_dir)
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
@@ -49,8 +48,8 @@ def create_app(
         window_seconds=cfg.rate_limit_window_seconds,
     )
 
-    application.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-    application.mount("/uploads", StaticFiles(directory=str(upload_dir)), name="uploads")
+    application.mount("/static", StaticFiles(directory=str(STATIC_DIR), check_dir=False), name="static")
+    application.mount("/uploads", StaticFiles(directory=str(upload_dir), check_dir=False), name="uploads")
 
     application.include_router(pages_router)
     application.include_router(api_router)

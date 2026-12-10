@@ -1,7 +1,10 @@
-"""Image upload validation, resizing/compression, and storage (local or GCS)."""
+"""Image upload validation, resizing/compression, and storage (local/tmp or GCS)."""
 
+import base64
 import io
 import logging
+import os
+import tempfile
 from pathlib import Path
 from typing import Optional, Tuple
 from uuid import uuid4
@@ -20,6 +23,42 @@ logger = logging.getLogger(__name__)
 
 class ImageValidationError(ValueError):
     """Raised when an uploaded image fails security or format validation."""
+
+
+def is_serverless_runtime() -> bool:
+    """Detect read-only serverless runtimes such as Vercel or AWS Lambda."""
+    return bool(os.getenv("VERCEL") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
+
+
+def resolve_writable_upload_dir(preferred_dir: str = "uploads") -> Path:
+    """Resolve a writable directory for uploaded images, falling back to /tmp on read-only filesystems."""
+    fallback_dir = Path(tempfile.gettempdir()) / "lfd_uploads"
+    if is_serverless_runtime() and preferred_dir == "uploads":
+        try:
+            fallback_dir.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
+        return fallback_dir
+
+    candidate = Path(preferred_dir)
+    try:
+        candidate.mkdir(parents=True, exist_ok=True)
+        probe = candidate / ".write_probe"
+        probe.touch()
+        probe.unlink(missing_ok=True)
+        return candidate
+    except OSError as exc:
+        logger.warning(
+            "Upload directory '%s' is not writable (%s); falling back to '%s'.",
+            candidate,
+            exc,
+            fallback_dir,
+        )
+        try:
+            fallback_dir.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
+        return fallback_dir
 
 
 def detect_mime_from_magic_bytes(data: bytes) -> Optional[str]:
@@ -44,8 +83,7 @@ class ImageService:
         max_upload_bytes: int = 5 * 1024 * 1024,
         gcs_bucket_name: str = "",
     ) -> None:
-        self._local_dir = Path(local_dir)
-        self._local_dir.mkdir(parents=True, exist_ok=True)
+        self._local_dir = resolve_writable_upload_dir(local_dir)
         self._max_upload_bytes = max_upload_bytes
         self._gcs_bucket_name = gcs_bucket_name.strip()
 
@@ -103,12 +141,19 @@ class ImageService:
         except (UnidentifiedImageError, OSError, ValueError) as exc:
             raise ImageValidationError("Uploaded file could not be decoded as a valid image.") from exc
 
-    def save_image(self, processed_bytes: bytes, mime_type: str) -> Tuple[str, str]:
-        """Store sanitized image bytes locally (and optionally mirror to GCS). Returns (path, url)."""
+    def save_image(self, processed_bytes: bytes, mime_type: str) -> Tuple[Optional[str], str]:
+        """Store sanitized image bytes safely. Returns (local_path_or_none, serve_url)."""
         ext = MIME_TO_EXTENSION.get(mime_type, ".jpg")
         filename = f"{uuid4().hex}{ext}"
         dest = self._local_dir / filename
-        dest.write_bytes(processed_bytes)
+        saved_path: Optional[str] = None
+
+        try:
+            self._local_dir.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(processed_bytes)
+            saved_path = str(dest)
+        except OSError as exc:
+            logger.warning("Could not persist image locally (%s); using inline data URL.", exc)
 
         if self._gcs_bucket_name:
             try:
@@ -120,6 +165,10 @@ class ImageService:
                 blob.upload_from_string(processed_bytes, content_type=mime_type)
                 logger.info("Uploaded image %s to GCS bucket %s", filename, self._gcs_bucket_name)
             except Exception as exc:  # pragma: no cover - optional cloud path
-                logger.warning("GCS upload skipped, serving from local storage: %s", exc)
+                logger.warning("GCS upload skipped, serving from local/inline storage: %s", exc)
 
-        return str(dest), f"/uploads/{filename}"
+        if is_serverless_runtime() or saved_path is None:
+            b64 = base64.b64encode(processed_bytes).decode("ascii")
+            return saved_path, f"data:{mime_type};base64,{b64}"
+
+        return saved_path, f"/uploads/{filename}"

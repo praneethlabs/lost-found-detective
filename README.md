@@ -11,8 +11,8 @@ never published in the README.
 ```mermaid
 flowchart LR
     User["User Report (Photo + Text + Location + Time)"] --> Orch["Agent Orchestrator"]
-    Orch --> Intake["1. Intake Agent (Gemini Vision + Private Hidden Details)"]
-    Intake --> Repo["Repository Layer (Firestore / In-Memory Fallback)"]
+    Orch --> Intake["1. Intake Agent (Gemini Vision Public Attributes)"]
+    Intake --> Repo["Repository Layer (Public Items + Separate Private Clues)"]
     Orch --> Match["2. Matching Agent (Pre-filter + Embeddings + 4-Signal Score > 60)"]
     Match --> Verify["3. Verification Agent (3 Non-Spoiling Questions + 3-Attempt Limit)"]
     Verify -->|Passed| Recovery["5. Recovery Coordinator Agent (Pickup Desk + Slot + Closure)"]
@@ -26,7 +26,7 @@ flowchart LR
 - `app/routers/`: FastAPI HTML page routes (`pages.py`) and JSON REST API (`api.py`)
 - `app/agents/`: `intake_agent.py`, `matching_agent.py`, `verification_agent.py`, `notification_agent.py`, `recovery_agent.py`, `orchestrator.py`
 - `app/services/`: `gemini_client.py` (`google-genai`), `image_service.py`, `geo_time_service.py`, `scoring_service.py`, `email_service.py`, `demo_service.py`
-- `app/models/`: Pydantic v2 schemas separating `ItemInternal` (holds `hidden_details`) from `ItemPublic`
+- `app/models/`: Pydantic v2 schemas separating `ItemInternal` / `ItemPublic` from `PrivateItemClues`
 - `app/repositories/`: Abstract `DataRepository` with `FirestoreRepository` and `InMemoryRepository` fallback
 - `app/middleware/`: `SecurityHeadersMiddleware` and sliding-window `RateLimitMiddleware`
 - `app/templates/` & `app/static/`: Server-rendered Jinja2 templates (`autoescape=True`), vanilla JS, WCAG AA CSS
@@ -64,7 +64,7 @@ flowchart LR
    uvicorn app.main:app --reload --port 8080
    ```
    Open `http://127.0.0.1:8080` and click **Seed Demo Data** on the dashboard to test the full pipeline immediately.
-   For the seeded **Apple AirPods Pro** match, the private verification clues test for the `"orange fox sticker inside the lid"` and `"initials ML"` (and `"Apple / white"`).
+   Demo records use synthetic data to demonstrate matching and ownership verification. Private verification clues are stored only on the server and are never published.
 
 ## Running Tests
 
@@ -89,7 +89,7 @@ gcloud run deploy lost-found-detective \
 
 ## How Scoring Criteria Are Met
 - **Code Quality**: Clean separation across `routers/`, `agents/`, `services/`, `models/`, `repositories/`, `config.py`, and `constants.py` with full type hints, docstrings, and Pydantic v2 validation.
-- **Security**: Environment-only secrets, Pydantic input validation, magic-byte + MIME + Pillow verification on uploads (`jpeg`/`png`/`webp`, <= 5 MB), Jinja2 `autoescape=True`, CSP/XFO/nosniff security headers, sliding-window rate limiting, and strict DTO projection preventing `hidden_details` or verification answers from ever reaching clients.
+- **Security**: Environment-only secrets, Pydantic input validation, magic-byte + MIME + Pillow verification on uploads (`jpeg`/`png`/`webp`, <= 5 MB), Jinja2 `autoescape=True`, CSP/XFO/nosniff security headers, sliding-window rate limiting, separate server-only private clue storage, and strict DTO projection preventing private clues or verification answers from ever reaching clients.
 - **Efficiency**: Images resized/compressed before Gemini calls, content-hashed embedding cache, async execution, $O(N)$ open-opposite-item comparison (avoiding $N^2$), and category + chronological pre-filtering before AI invocation.
 - **Testing**: `pytest` suite covering geo/time math, weighted scoring, mocked Gemini + fallback agent behavior, upload/redaction security, and full end-to-end API/page workflows.
 - **Accessibility**: Semantic HTML5 landmarks, explicit `<label for>` bindings, descriptive `alt` text, `aria-live="polite"` notifications, `:focus-visible` outlines, skip-to-content link, responsive layout, and WCAG AA contrast.
