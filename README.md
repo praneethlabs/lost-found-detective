@@ -5,7 +5,9 @@ An AI-powered Lost & Found web platform that autonomously matches lost-item repo
 ## Architecture & Multi-Agent Workflow
 
 A central **Orchestrator** (`app/agents/orchestrator.py`) coordinates five single-responsibility agents and records every decision to the **Agent Activity Log** (`/agent-log`):
-
+Seeded records are synthetic examples used to demonstrate matching.
+Private verification details are stored only on the server and are
+never published in the README.
 ```mermaid
 flowchart LR
     User["User Report (Photo + Text + Location + Time)"] --> Orch["Agent Orchestrator"]
