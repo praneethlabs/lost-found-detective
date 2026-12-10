@@ -1,8 +1,5 @@
-[project]
-name = "lost-found-detective"
-version = "1.0.0"
-description = "AI-powered Lost & Found multi-agent web platform"
-requires-python = ">=3.12"
+[tool.vercel]
+entrypoint = "app.main:app"
 
 [tool.black]
 line-length = 100

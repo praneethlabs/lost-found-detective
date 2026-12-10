@@ -227,7 +227,14 @@ async def ensure_demo_seeded_if_empty(
     existing = await repo.list_items()
     if existing:
         return False
-    counts = await seed_demo_data(repo, orchestrator)
+    # Temporarily bypass remote Gemini calls during startup seeding to avoid cold-start timeouts.
+    gemini = orchestrator.intake._gemini
+    saved_client = gemini._client
+    gemini._client = None
+    try:
+        counts = await seed_demo_data(repo, orchestrator)
+    finally:
+        gemini._client = saved_client
     logger.info(
         "Auto-seeded %s demo items and %s candidate matches on empty startup store.",
         counts["items_created"],

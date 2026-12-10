@@ -252,6 +252,7 @@ def test_demo_seed_generates_unpredictable_runtime_clues_kept_server_side_only(
 def test_readonly_filesystem_startup_fallback(monkeypatch, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
     import errno
 
+    monkeypatch.setenv("VERCEL", "1")
     orig_mkdir = Path.mkdir
 
     def guarded_mkdir(self: Path, *args, **kwargs) -> None:  # type: ignore[no-untyped-def]
@@ -260,12 +261,12 @@ def test_readonly_filesystem_startup_fallback(monkeypatch, tmp_path: Path) -> No
         return orig_mkdir(self, *args, **kwargs)
 
     monkeypatch.setattr(Path, "mkdir", guarded_mkdir)
-    settings = Settings(local_upload_dir="uploads", auto_seed_on_startup=False)
+    settings = Settings(local_upload_dir="uploads", auto_seed_on_startup=True)
     app = create_app(settings=settings)
     with TestClient(app) as client:
         assert client.get("/health").status_code == 200
         assert client.get("/").status_code == 200
-        seed_resp = client.post("/api/v1/demo/seed")
-        assert seed_resp.status_code == 200
+        assert client.get("/static/css/styles.css").status_code == 200
         items = client.get("/api/v1/items").json()
         assert len(items) == 6
+        assert any(str(i["image_url"]).startswith("data:image/png;base64,") for i in items)

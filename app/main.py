@@ -1,5 +1,6 @@
 """FastAPI application entry point for Lost & Found Detective."""
 
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import AsyncIterator, Dict
@@ -19,6 +20,7 @@ from app.services.image_service import resolve_writable_upload_dir
 from app.services.logging_service import configure_logging
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+logger = logging.getLogger(__name__)
 
 
 def create_app(
@@ -35,7 +37,10 @@ def create_app(
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.container = container
         if cfg.auto_seed_on_startup:
-            await ensure_demo_seeded_if_empty(container.repo, container.orchestrator)
+            try:
+                await ensure_demo_seeded_if_empty(container.repo, container.orchestrator)
+            except Exception as exc:
+                logger.warning("Startup auto-seed skipped due to error: %s", exc)
         yield
 
     application = FastAPI(title=APP_TITLE, version=APP_VERSION, lifespan=lifespan)

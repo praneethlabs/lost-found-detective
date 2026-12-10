@@ -3,6 +3,7 @@
 import base64
 import io
 import logging
+import os
 import tempfile
 from pathlib import Path
 from typing import Optional, Tuple
@@ -24,9 +25,17 @@ class ImageValidationError(ValueError):
     """Raised when an uploaded image fails security or format validation."""
 
 
+def is_serverless_runtime() -> bool:
+    """Detect ephemeral/read-only serverless runtimes such as Vercel or AWS Lambda."""
+    return bool(os.getenv("VERCEL") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
+
+
 def resolve_writable_upload_dir(preferred_dir: str = "uploads") -> Path:
     """Resolve a writable upload directory, falling back to /tmp on read-only filesystems."""
     fallback_dir = Path(tempfile.gettempdir()) / "lfd_uploads"
+    if is_serverless_runtime() and preferred_dir == "uploads":
+        fallback_dir.mkdir(parents=True, exist_ok=True)
+        return fallback_dir
     candidate = Path(preferred_dir)
     try:
         candidate.mkdir(parents=True, exist_ok=True)
@@ -164,8 +173,8 @@ class ImageService:
 
         self._upload_to_gcs(filename, processed_bytes, mime_type)
 
-        if saved_path is None:
+        if is_serverless_runtime() or saved_path is None:
             b64 = base64.b64encode(processed_bytes).decode("ascii")
-            return None, f"data:{mime_type};base64,{b64}"
+            return saved_path, f"data:{mime_type};base64,{b64}"
 
         return saved_path, f"/uploads/{filename}"
